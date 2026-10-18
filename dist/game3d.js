@@ -277,6 +277,12 @@ function setFlightInterface(active) {
   ui.proximityWarning.classList.add("hidden");
 }
 
+function returnToTitle() {
+  clearTimeout(game.dialogueTimer);game.mode="title";game.paused=false;game.pausedByModal=false;game.keys.clear();game.touch=false;game.forwardSpeed=7.2;game.flash=0;game.shake=0;
+  clearCombat();hideScreens();ui.hud.classList.add("hidden");ui.dialogue.classList.add("hidden");ui.pause.classList.add("hidden");ui.modal.classList.add("hidden");ui.missileButton.classList.add("hidden");ui.touchHint.classList.add("hidden");setFlightInterface(false);
+  ui.keyArt.classList.remove("hidden");ui.title.classList.remove("hidden");ui.damageVignette.style.opacity="0";canvas.style.filter="none";ui.connection.textContent="DEEP SPACE RELAY // ONLINE";camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
+}
+
 function showBriefing(actIndex) {
   game.mode="briefing"; hideScreens(); ui.hud.classList.add("hidden"); ui.dialogue.classList.add("hidden"); ui.keyArt.classList.add("hidden"); ui.missileButton.classList.add("hidden"); setFlightInterface(false);
   const mission=CAMPAIGN[actIndex];
@@ -596,7 +602,7 @@ function damagePlayer(amount) {
     showCombatFeed("RESCUE PROTOCOL // HULL RESTORED","gold");
     showDialogue("NS","COMMANDER NYRA SOL","Rescue protocol caught you. Hull restored—stay with me.",2800);return;
   }
-  if(player.health<=0){player.health=0;audio.explode(true);createExplosion(player.x,player.y,0xff6a3d,true);if(player.ship){combatLayer.remove(player.ship);player.ship=null;}game.mode="dying";setTimeout(()=>endGame(false),700);}
+  if(player.health<=0){player.health=0;audio.explode(true);createExplosion(player.x,player.y,0xff6a3d,true);if(player.ship){combatLayer.remove(player.ship);player.ship=null;}game.mode="dying";setTimeout(()=>{if(game.mode==="dying")endGame(false);},700);}
 }
 
 function handleCollisions() {
@@ -700,6 +706,7 @@ canvas.addEventListener("pointermove",(event)=>{if(event.buttons||game.touch)mov
 canvas.addEventListener("pointerup",(event)=>{if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);if(event.pointerType!=="touch")game.touch=false;});
 
 ui.begin.addEventListener("click",resetGame);$("#launchButton").addEventListener("click",launchAct);$("#replayButton").addEventListener("click",resetGame);$("#soundButton").addEventListener("click",()=>audio.toggle());
+$("#pauseResumeButton").addEventListener("click",togglePause);$("#pauseTitleButton").addEventListener("click",returnToTitle);$("#endTitleButton").addEventListener("click",returnToTitle);$("#homeLink").addEventListener("click",(event)=>{event.preventDefault();returnToTitle();});
 ui.missileButton.addEventListener("click",launchMissile);
 ui.difficultyButtons.forEach((button)=>button.addEventListener("click",()=>setDifficulty(button.dataset.difficulty)));
 $("#howToButton").addEventListener("click",openHowTo);$("#closeHowTo").addEventListener("click",closeHowTo);$("#gotItButton").addEventListener("click",closeHowTo);ui.modal.addEventListener("click",(event)=>{if(event.target===ui.modal)closeHowTo();});
