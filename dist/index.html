@@ -39,7 +39,8 @@
       </header>
 
       <section class="game-stage" aria-label="Voidbreaker game">
-        <canvas id="gameCanvas" aria-label="Space combat playfield"></canvas>
+        <canvas id="gameCanvas" aria-label="3D space combat playfield"></canvas>
+        <div class="key-art" id="keyArt" aria-hidden="true"></div>
 
         <div class="cockpit-frame" aria-hidden="true">
           <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
@@ -65,15 +66,15 @@
         </div>
 
         <section class="screen title-screen" id="titleScreen">
-          <div class="eyebrow"><span></span> A CINEMATIC SPACE COMBAT EXPERIENCE</div>
+          <div class="eyebrow"><span></span> A CINEMATIC 3D SPACE COMBAT EXPERIENCE</div>
           <h1>THE LAST STAR<br /><em>IS DYING.</em></h1>
           <p class="lede">
-            The Helion Dominion has swallowed every sun but one. You are Captain Rhea Voss—last pilot of the
-            outlawed Voidbreakers, carrying a weapon that can end the war… or the galaxy.
+            The Helion Dominion has swallowed every sun but one. Command an interceptor through fighter screens,
+            corvette packs, armored cruisers, and a world-ship built to end the galaxy.
           </p>
           <div class="title-actions">
             <button class="primary-button" id="beginButton" type="button">
-              <span>BEGIN THE LAST FLIGHT</span><i aria-hidden="true">→</i>
+              <span id="beginButtonLabel">LOADING 3D FLEET…</span><i aria-hidden="true">→</i>
             </button>
             <span class="save-note">Progress saves automatically</span>
           </div>
@@ -165,6 +166,14 @@
       </footer>
     </main>
 
-    <script src="./game.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="./game3d.js"></script>
   </body>
 </html>
