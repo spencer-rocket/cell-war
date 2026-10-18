@@ -329,6 +329,11 @@ blockquote { margin: 25px 0 30px; padding-left: 18px; border-left: 1px solid var
 .wave-progress { height: 2px; margin: 8px 0 6px; overflow: hidden; background: rgba(255,255,255,.08); }
 .wave-progress i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--orange), var(--cyan)); box-shadow: 0 0 8px rgba(118,231,225,.45); transition: width .25s ease; }
 .score-block { text-align: right; }.combo { margin-top: 8px; color: var(--gold); font: 8px var(--display); letter-spacing: .15em; }
+.threat-scanner { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.1); }
+.threat-scanner span, .threat-scanner b, .threat-scanner small { display: block; }
+.threat-scanner span { color: #71848b; font: 600 7px var(--display); letter-spacing: .16em; }
+.threat-scanner b { margin-top: 4px; color: var(--paper); font: 700 9px var(--display); letter-spacing: .1em; }
+.threat-scanner small { margin-top: 3px; color: var(--orange); font: 600 7px/1.35 var(--display); letter-spacing: .08em; }
 
 .combat-feed { position: absolute; z-index: 9; left: 42px; bottom: 42px; display: grid; gap: 5px; pointer-events: none; }
 .combat-feed > div { padding: 7px 10px; color: var(--cyan); border-left: 1px solid currentColor; background: linear-gradient(90deg, rgba(5,13,18,.82), transparent); font: 600 8px var(--display); letter-spacing: .14em; opacity: 0; transform: translateX(-8px); transition: opacity .2s, transform .2s; }
@@ -389,7 +394,7 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
 .missile-button:hover { border-color: var(--orange); box-shadow: 0 0 20px rgba(255,106,61,.15); }
 .missile-button:disabled { opacity: .38; cursor: not-allowed; }
 .missile-button.hidden { display: none; }
-.tactical-controls { position: absolute; z-index: 13; left: 50%; bottom: 18px; width: min(430px, calc(100% - 330px)); min-width: 350px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; transform: translateX(-50%); pointer-events: auto; }
+.tactical-controls { position: absolute; z-index: 13; left: 50%; bottom: 18px; width: min(550px, calc(100% - 330px)); min-width: 430px; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 5px; transform: translateX(-50%); pointer-events: auto; }
 .tactical-controls.hidden { display: none; }
 .tactical-controls button { min-width: 0; height: 42px; display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 5px; padding: 0 8px; color: #9eb0b5; cursor: pointer; border: 1px solid rgba(118,231,225,.2); background: rgba(5,12,18,.84); backdrop-filter: blur(8px); font-family: var(--display); transition: color .16s, border-color .16s, background .16s, transform .16s; }
 .tactical-controls button:hover { color: var(--cyan); border-color: rgba(118,231,225,.62); background: rgba(12,29,36,.92); transform: translateY(-2px); }
@@ -397,6 +402,9 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
 .tactical-controls button > span { text-align: left; font-size: 8px; font-weight: 700; letter-spacing: .09em; }
 .tactical-controls button > small { color: var(--gold); font-size: 7px; }
 .tactical-controls button.active { color: var(--paper); border-color: var(--cyan); box-shadow: 0 0 16px rgba(118,231,225,.16), inset 0 0 16px rgba(118,231,225,.08); }
+.tactical-controls button.ready { color: #fff3bd; border-color: var(--gold); box-shadow: 0 0 18px rgba(255,208,92,.18), inset 0 0 14px rgba(255,208,92,.08); animation: pulse-ready 1s ease-in-out infinite alternate; }
+.tactical-controls button.ready > b { background: var(--gold); }
+@keyframes pulse-ready { to { filter: brightness(1.2); } }
 .tactical-controls button:disabled { opacity: .32; cursor: not-allowed; transform: none; }
 .hidden { visibility: hidden; }
 
@@ -528,10 +536,11 @@ kbd { min-width: 32px; min-height: 25px; border: 3px solid #0e5d68; border-radiu
 .tactical-controls button { border-color: #173c45; background: #1d3038; }
 .tactical-controls button > b, .missile-button b { border-radius: 50%; box-shadow: inset 0 3px rgba(255,255,255,.3), 0 2px 0 rgba(0,0,0,.35); }
 .tactical-controls button.active { border-color: #57d7e8; background: #20515a; box-shadow: inset 0 3px rgba(255,255,255,.12), inset 0 -4px rgba(0,0,0,.24), 0 4px 0 #09272c; }
+.tactical-controls button.ready { border-color: #ffd05c; background: #57451d; box-shadow: inset 0 3px rgba(255,255,255,.14), inset 0 -4px rgba(0,0,0,.24), 0 4px 0 #2d2208, 0 0 18px rgba(255,208,92,.18); }
 
 @media (max-width: 900px) {
   .game-shell { padding: 0 12px; grid-template-rows: 56px 1fr 34px; }
-  .topbar-center, .footerbar > span, .footerbar > div span:nth-child(2), .footerbar > div span:nth-child(3), .footerbar > div span:nth-child(4) { display: none; }
+  .topbar-center, .footerbar > span, .footerbar > div span:not(:first-child) { display: none; }
   .game-stage { min-height: calc(100dvh - 90px); }
   .title-screen { width: 100%; padding: 55px 36px 145px; }
   h1 { font-size: clamp(52px, 13vw, 85px); }
@@ -545,7 +554,7 @@ kbd { min-width: 32px; min-height: 25px; border: 3px solid #0e5d68; border-radiu
   .target-readout { display: none; }
   .flight-reticle { top: 58%; width: 66px; height: 66px; }
   .combat-feed { left: 24px; bottom: 72px; }
-  .tactical-controls { width: min(390px, calc(100% - 150px)); min-width: 330px; }
+  .tactical-controls { width: min(500px, calc(100% - 150px)); min-width: 420px; }
   .choice-grid { width: 100%; grid-template-columns: 1fr; overflow-y: auto; }
   .choice-card { min-height: 145px; }
   .screen.choice-screen { justify-content: flex-start; overflow-y: auto; padding: 70px 28px 40px; }

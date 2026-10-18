@@ -80,6 +80,11 @@
           <div class="hud-block score-block">
             <div class="hud-label"><span>SCORE</span><b id="scoreValue">000000</b></div>
             <div class="combo" id="comboLabel">COMBO x1</div>
+            <div class="threat-scanner" aria-live="polite">
+              <span>TACTICAL SCAN</span>
+              <b id="threatSummary">SECTOR CLEAR</b>
+              <small id="counterHint">SCANNING FOR BRICK SIGNATURES</small>
+            </div>
           </div>
         </div>
         <div class="combat-feed" id="combatFeed" aria-live="polite"></div>
@@ -182,6 +187,7 @@
               <div><kbd>1</kbd><span>Weapons power: heavy damage, slower and exposed</span></div>
               <div><kbd>2</kbd><span>Shield power: repair shields, weaker weapons</span></div>
               <div><kbd>3</kbd><span>Engine power: high speed, reduced firepower</span></div>
+              <div><kbd>4</kbd><span>EMP pulse: clears hostile fire and briefly disables nearby ships</span></div>
               <div><kbd>P</kbd><span>Tactical pause; target and reroute before resuming</span></div>
             </div>
             <p>On touch devices, drag anywhere on the playfield to steer. Your cannons fire automatically.</p>
@@ -204,13 +210,14 @@
           <button type="button" data-tactic="weapons"><b>1</b><span>WEAPONS</span><small>+DMG</small></button>
           <button type="button" data-tactic="shields"><b>2</b><span>SHIELDS</span><small>REGEN</small></button>
           <button type="button" data-tactic="engines"><b>3</b><span>ENGINES</span><small>+SPEED</small></button>
+          <button type="button" data-tactic="pulse"><b>4</b><span>EMP</span><small id="pulseStatus">READY</small></button>
         </div>
         <div class="touch-hint hidden" id="touchHint">DRAG TO STEER // AUTO-FIRE ENABLED</div>
       </section>
 
       <footer class="footerbar">
-        <span>BUILD 8.1 // EVERYTHING IS BRICKS</span>
-        <div><span>FLY <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>MISSILE <kbd>M</kbd></span><span>TACTICS <kbd>1–3</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
+        <span>BUILD 9.0 // TACTICAL COMMAND</span>
+        <div><span>FLY <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>MISSILE <kbd>M</kbd></span><span>POWER <kbd>1–3</kbd></span><span>PULSE <kbd>4</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
         <span>© 2249 FREE SYSTEMS</span>
       </footer>
     </main>

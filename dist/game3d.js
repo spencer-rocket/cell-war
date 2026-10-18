@@ -80,6 +80,7 @@ const ui = {
   waveProgressBar: $("#waveProgressBar"), enemyCountLabel: $("#enemyCountLabel"), combatFeed: $("#combatFeed"), damageVignette: $("#damageVignette"),
   flightReticle: $("#flightReticle"), thrustLabel: $("#thrustLabel"), proximityWarning: $("#proximityWarning"),
   energyValue: $("#energyValue"), energyBar: $("#energyBar"), tacticalControls: $("#tacticalControls"),
+  threatSummary: $("#threatSummary"), counterHint: $("#counterHint"), pulseStatus: $("#pulseStatus"),
   tacticButtons: [...document.querySelectorAll("[data-tactic]")]
 };
 
@@ -118,7 +119,7 @@ const player = {
   ship: null, x: 0, y: -7.2, speed: 8.7, radius: .46, health: 100, maxHealth: 100,
   shield: 0, weaponLevel: 1, cooldown: 0, drones: false, invulnerable: 0,
   missiles: 6, maxMissiles: 6, missileCooldown: 0, missileReload: 0, target: null, lastHit: -999,
-  thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null
+  thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null, pulseCharge: 100
 };
 
 const POWER_PROFILES = {
@@ -351,6 +352,9 @@ function attachEnemySystems(enemy) {
   if(enemy.type!=="boss"){
     const material=new THREE.MeshBasicMaterial({color:0xffb06b,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
     enemy.muzzle=new THREE.Mesh(new THREE.BoxGeometry(profile.radius*2.2,profile.radius*2.2,profile.radius*2.2),material);enemy.muzzle.position.set(0,profile.muzzle,.12);enemy.muzzle.visible=false;enemy.muzzle.renderOrder=7;enemy.ship.add(enemy.muzzle);
+    const aimColor=enemy.type==="bulwark"?0xff9a45:enemy.type==="lancer"?0xff536f:0xff394f;
+    enemy.aimLine=new THREE.Mesh(new THREE.BoxGeometry(.035,1,.025),new THREE.MeshBasicMaterial({color:aimColor,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));
+    enemy.aimLine.visible=false;enemy.aimLine.renderOrder=8;combatLayer.add(enemy.aimLine);
   }
 }
 
@@ -402,7 +406,7 @@ function resetGame() {
   clearCombat();
   const difficulty=difficultySettings();
   Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0 });
-  Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999 });
+  Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999,pulseCharge:100 });
   updateHud(); showBriefing(0);
 }
 
@@ -511,8 +515,23 @@ function cycleTarget(direction=1) {
   showCombatFeed(`PRIORITY TARGET // ${player.target.kind.toUpperCase()} ${player.target.role}`,"cyan");updateTargetLock();updateHud();
 }
 
+function activatePulse() {
+  if(game.mode!=="playing")return;
+  if(player.pulseCharge<100){showCombatFeed(`EMP CHARGING // ${Math.floor(player.pulseCharge)}%`,"gold");return;}
+  player.pulseCharge=0;
+  game.enemyBullets.forEach((bullet)=>combatLayer.remove(bullet.mesh));game.enemyBullets=[];
+  game.enemies.forEach((enemy)=>{
+    if(enemy.dead)return;
+    const duration=enemy.type==="boss"?1.5:enemy.type==="bulwark"?2.6:3.6;
+    enemy.disabledTimer=Math.max(enemy.disabledTimer,duration);
+  });
+  createShockwave(player.x,player.y,0x76e7e1,true);createShockwave(player.x,player.y,0xe8bd68,false);
+  game.flash=.25;game.shake=.32;audio.pickup();showCombatFeed("EMP PULSE // HOSTILE FIRE PURGED","gold");updateHud();
+}
+
 function activateTactic(name) {
   if(name==="cycle"){cycleTarget(1);return;}
+  if(name==="pulse"){activatePulse();return;}
   if(game.mode!=="playing"||!POWER_PROFILES[name])return;
   if(game.powerSwitchCooldown>0){showCombatFeed(`REACTOR BUSY // ${game.powerSwitchCooldown.toFixed(1)}s`,"gold");return;}
   game.powerMode=game.powerMode===name?"balanced":name;game.powerSwitchCooldown=1.2;
@@ -708,6 +727,11 @@ function updateEnemy(enemy,dt) {
   if(enemy.guardAura){enemy.guardAura.position.set(enemy.x,enemy.y,.08);enemy.guardAura.rotation.z+=dt*.18;const pulse=1+Math.sin(enemy.age*2.4)*.018+enemy.guardPulse*.45;enemy.guardAura.scale.setScalar(pulse);enemy.guardAura.children[0].material.opacity=.16+enemy.guardPulse*.52;enemy.guardAura.children[1].material.opacity=.08+enemy.guardPulse*.28;}
   enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;});
   if(enemy.muzzle){const charging=enemy.fireTimer>0&&enemy.fireTimer<.34,muzzleEnergy=enemy.muzzleFlash>0?1:charging?1-enemy.fireTimer/.34:0;enemy.muzzle.visible=muzzleEnergy>0;enemy.muzzle.material.opacity=.25+muzzleEnergy*.72;enemy.muzzle.scale.setScalar(.7+muzzleEnergy*1.8);}
+  if(enemy.aimLine){
+    const telegraph=!disabled&&enemy.fireTimer>0&&enemy.fireTimer<.58&&enemy.y<9.5;
+    enemy.aimLine.visible=telegraph;
+    if(telegraph){const dx=player.x-enemy.x,dy=player.y-enemy.y,length=Math.hypot(dx,dy)||1,charge=1-enemy.fireTimer/.58;enemy.aimLine.position.set(enemy.x+dx*.5,enemy.y+dy*.5,.06);enemy.aimLine.rotation.z=Math.atan2(dy,dx)-Math.PI/2;enemy.aimLine.scale.set(enemy.type==="bulwark"?3.2:1.7,length,1);enemy.aimLine.material.opacity=(enemy.type==="bulwark"?.18:.09)+charge*(enemy.type==="bulwark"?.52:.28);}
+  }
   if(disabled&&enemy.empFx<=0){enemy.empFx=.12+Math.random()*.12;createEffectPuff(enemy.x+(Math.random()-.5)*enemy.radius,enemy.y+(Math.random()-.5)*enemy.radius,{z:.62,color:0x76e7e1,scale:.16+enemy.radius*.08,life:.3,opacity:.7,driftX:(Math.random()-.5)*.2,driftY:.08,grow:1.5,additive:true});}
   const hullRatio=enemy.hp/enemy.maxHp;if(hullRatio<.58&&enemy.damageFx<=0&&!(enemy.type==="boss"&&enemy.shieldHp>0)){enemy.damageFx=.13+Math.random()*.16;const spread=enemy.radius*.55;createEffectPuff(enemy.x+(Math.random()-.5)*spread,enemy.y+(Math.random()-.5)*spread,{z:.5,color:Math.random()>.7?0xff673c:0x36434a,scale:.2+enemy.radius*.13,life:.55+Math.random()*.45,opacity:.42,driftX:(Math.random()-.5)*.25,driftY:.32,grow:1.35,additive:false});}
   if(enemy.shieldMesh){const active=enemy.shieldHp>0;enemy.shieldMesh.visible=active;enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.rotation.y+=dt*.35;enemy.shieldMesh.rotation.z-=dt*.18;const pulse=1+Math.sin(enemy.age*3.4)*.025+enemy.shieldFlash*.42;enemy.shieldMesh.scale.set(pulse,pulse*.82,pulse*.52);enemy.shieldMesh.material.opacity=.14+Math.sin(enemy.age*4.2)*.035+enemy.shieldFlash*.72;}
@@ -750,7 +774,8 @@ function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
+  player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="bulwark"?24:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
+  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
@@ -836,9 +861,22 @@ function update(dt) {
   game.bullets=game.bullets.filter((b)=>{if(b.life<=0||b.y>13){combatLayer.remove(b.mesh);return false;}return true;});
   game.enemyBullets=game.enemyBullets.filter((b)=>{if(b.life<=0||b.y<-12){combatLayer.remove(b.mesh);return false;}return true;});
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
-  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);return false;}return true;});
+  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);return false;}return true;});
   if(flightGrid){flightGrid.position.y-=dt*game.forwardSpeed*.33;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
   game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
+}
+
+function updateThreatScanner() {
+  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,lancer:0,bulwark:0,warden:0,boss:0};
+  active.forEach((enemy)=>{if(enemy.type in counts)counts[enemy.type]+=1;});
+  if(!active.length){ui.threatSummary.textContent=game.mode==="playing"?"NEXT FORMATION INBOUND":"SECTOR CLEAR";ui.counterHint.textContent=game.mode==="playing"?"HOLD FIRE // RECHARGE MISSILES":"SCANNING FOR BRICK SIGNATURES";return;}
+  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
+  ui.threatSummary.textContent=`${active.length} CONTACT${active.length===1?"":"S"} // ${contacts.join(" ")}`;
+  const boss=active.find((enemy)=>enemy.type==="boss");
+  if(boss)ui.counterHint.textContent=boss.shieldHp>0?"MISSILES BREAK AEGIS // EMP STOPS VOLLEYS":"CORE EXPOSED // ROUTE POWER TO WEAPONS";
+  else if(counts.bulwark)ui.counterHint.textContent="MISSILES ON BULWARK // ESCORTS ARE GUARDED";
+  else if(counts.lancer)ui.counterHint.textContent="LANCER SPREAD // ENGINES TO EVADE";
+  else ui.counterHint.textContent="CANNONS ON FIGHTERS // CYCLE TARGETS";
 }
 
 function updateHud() {
@@ -848,12 +886,13 @@ function updateHud() {
   const missileText=`MISSILES ${String(player.missiles).padStart(2,"0")} / ${String(player.maxMissiles).padStart(2,"0")}`;ui.missileStatus.textContent=missileText;ui.missileButtonCount.textContent=String(player.missiles).padStart(2,"0");
   const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} // ${player.target.role}`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
   ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100),counter=counterLabel(player.target);ui.targetName.textContent=`${player.target.kind.toUpperCase()} // ${player.target.role}`;ui.targetHealth.textContent=`${counter} ${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=counter==="GUARDED"?"#e8bd68":shielded?"#58d9ff":"#ff6a3d";}
-  ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,active=name===game.powerMode;button.classList.toggle("active",active);button.disabled=game.mode!=="playing"||(name==="cycle"?!game.enemies.some((enemy)=>!enemy.dead):game.powerSwitchCooldown>0);const value=button.querySelector("small");if(value)value.textContent=name==="cycle"?"FREE":active?"ONLINE":name==="weapons"?"+DMG":name==="shields"?"REGEN":"+SPEED";});
+  ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,active=name===game.powerMode,pulseReady=name==="pulse"&&player.pulseCharge>=100;button.classList.toggle("active",active);button.classList.toggle("ready",pulseReady);button.disabled=game.mode!=="playing"||(name==="cycle"&&!game.enemies.some((enemy)=>!enemy.dead))||(!["cycle","pulse"].includes(name)&&game.powerSwitchCooldown>0);const value=button.querySelector("small");if(value)value.textContent=name==="cycle"?"FREE":name==="pulse"?(pulseReady?"READY":`${Math.floor(player.pulseCharge)}%`):active?"ONLINE":name==="weapons"?"+DMG":name==="shields"?"REGEN":"+SPEED";});
   const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
   if(boss){const shielded=boss.shieldHp>0,bossPct=Math.max(0,(shielded?boss.shieldHp/boss.maxShield:boss.hp/boss.maxHp)*100);ui.wave.textContent=`WORLD-SHIP ${shielded?"AEGIS SHIELD":"CORE"} ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${Math.max(0,active-1)} DEFENSE UNIT${active-1===1?"":"S"} ACTIVE`;}
   else{const cleared=Math.max(0,Math.min(targetCount,game.spawned-active));ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length} // ${game.difficulty.toUpperCase()}`;ui.waveProgressBar.style.width=`${cleared/targetCount*100}%`;ui.enemyCountLabel.textContent=`${cleared} / ${targetCount} HOSTILES CLEARED`;}
   const thrustPct=Math.round(THREE.MathUtils.clamp((game.forwardSpeed-4.2)/7.4*100,0,100)),thrustMode=game.forwardSpeed>9.4?"BOOST":game.forwardSpeed<5.8?"BRAKE":"CRUISE";ui.thrustLabel.textContent=`${thrustMode} // ${thrustPct}%`;
-  const closeThreat=game.mode==="playing"&&game.enemies.some((enemy)=>!enemy.dead&&enemy.y<player.y+3.1&&enemy.y>player.y-.8);ui.proximityWarning.classList.toggle("hidden",!closeThreat);
+  updateThreatScanner();
+  const closeThreat=game.mode==="playing"&&game.enemies.some((enemy)=>!enemy.dead&&enemy.y<player.y+3.1&&enemy.y>player.y-.8);ui.proximityWarning.textContent=player.pulseCharge>=100?"PROXIMITY ALERT // EMP READY":"PROXIMITY ALERT // EVADE";ui.proximityWarning.classList.toggle("hidden",!closeThreat);
 }
 
 function render() {
@@ -878,7 +917,7 @@ function openHowTo(){if(game.mode==="playing"&&!game.paused){togglePause();game.
 function closeHowTo(){ui.modal.classList.add("hidden");if(game.pausedByModal){game.pausedByModal=false;togglePause();}}
 
 window.addEventListener("resize",resize);
-window.addEventListener("keydown",(event)=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","KeyM","ShiftLeft","ShiftRight","KeyQ","KeyE","Digit1","Digit2","Digit3"].includes(event.code))event.preventDefault();game.keys.add(event.code);if(event.code==="KeyP")togglePause();if(!event.repeat&&["KeyM","ShiftLeft","ShiftRight"].includes(event.code))launchMissile();if(!event.repeat&&event.code==="KeyQ")cycleTarget(-1);if(!event.repeat&&event.code==="KeyE")cycleTarget(1);if(!event.repeat&&event.code==="Digit1")activateTactic("weapons");if(!event.repeat&&event.code==="Digit2")activateTactic("shields");if(!event.repeat&&event.code==="Digit3")activateTactic("engines");});
+window.addEventListener("keydown",(event)=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","KeyM","ShiftLeft","ShiftRight","KeyQ","KeyE","Digit1","Digit2","Digit3","Digit4"].includes(event.code))event.preventDefault();game.keys.add(event.code);if(event.code==="KeyP")togglePause();if(!event.repeat&&["KeyM","ShiftLeft","ShiftRight"].includes(event.code))launchMissile();if(!event.repeat&&event.code==="KeyQ")cycleTarget(-1);if(!event.repeat&&event.code==="KeyE")cycleTarget(1);if(!event.repeat&&event.code==="Digit1")activateTactic("weapons");if(!event.repeat&&event.code==="Digit2")activateTactic("shields");if(!event.repeat&&event.code==="Digit3")activateTactic("engines");if(!event.repeat&&event.code==="Digit4")activateTactic("pulse");});
 window.addEventListener("keyup",(event)=>game.keys.delete(event.code));
 window.addEventListener("blur",()=>{if(game.mode==="playing"&&!game.paused)togglePause();});
 canvas.addEventListener("pointerdown",(event)=>{game.touch=event.pointerType==="touch"||event.pointerType==="pen";canvas.setPointerCapture(event.pointerId);moveTowardPointer(event);});
