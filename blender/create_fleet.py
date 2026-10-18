@@ -17,7 +17,7 @@ def clear_scene():
         pass
 
 
-def material(name, base, metallic=0.0, roughness=0.5, emission=None, emission_strength=0.0):
+def material(name, base, metallic=0.0, roughness=0.5, emission=None, emission_strength=0.0, coat=0.0, coat_roughness=0.12):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.diffuse_color = (*base, 1)
     mat.use_nodes = True
@@ -25,6 +25,15 @@ def material(name, base, metallic=0.0, roughness=0.5, emission=None, emission_st
     bsdf.inputs["Base Color"].default_value = (*base, 1)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    coat_input = bsdf.inputs.get("Coat Weight") or bsdf.inputs.get("Clearcoat")
+    if coat_input:
+        coat_input.default_value = coat
+    coat_roughness_input = bsdf.inputs.get("Coat Roughness") or bsdf.inputs.get("Clearcoat Roughness")
+    if coat_roughness_input:
+        coat_roughness_input.default_value = coat_roughness
+    ior_input = bsdf.inputs.get("IOR")
+    if ior_input:
+        ior_input.default_value = 1.46
     if emission:
         emission_input = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
         if emission_input:
@@ -35,7 +44,7 @@ def material(name, base, metallic=0.0, roughness=0.5, emission=None, emission_st
     return mat
 
 
-def apply_bevel(obj, width=0.08, segments=1):
+def apply_bevel(obj, width=0.08, segments=2):
     modifier = obj.modifiers.new(name="Edge Softening", type="BEVEL")
     modifier.width = width
     modifier.segments = segments
@@ -59,6 +68,9 @@ def add_cylinder(name, radius, depth, location, parent, mat, vertices=16, rotati
     obj = bpy.context.object
     obj.name = name
     obj.data.materials.append(mat)
+    apply_bevel(obj, min(radius * .10, depth * .06), segments=2)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
     obj.parent = parent
     return obj
 
@@ -99,6 +111,8 @@ def add_sphere(name, radius, location, parent, mat, segments=12, rings=8):
     obj = bpy.context.object
     obj.name = name
     obj.data.materials.append(mat)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
     obj.parent = parent
     return obj
 
@@ -108,6 +122,13 @@ def add_vent_bank(name, center, count, spacing, size, parent, mat, axis="x"):
         offset = (index - (count - 1) / 2) * spacing
         location = (center[0] + (offset if axis == "x" else 0), center[1] + (offset if axis == "y" else 0), center[2])
         add_box(f"{name}_{index + 1}", size, location, parent, mat, bevel=0.018)
+
+
+def add_rivet_row(name, center, count, spacing, parent, mat, axis="x", radius=.045, depth=.035):
+    for index in range(count):
+        offset = (index - (count - 1) / 2) * spacing
+        location = (center[0] + (offset if axis == "x" else 0), center[1] + (offset if axis == "y" else 0), center[2])
+        add_cylinder(f"{name}_{index + 1}", radius, depth, location, parent, mat, vertices=8, rotation=(0, 0, 0))
 
 
 def add_turret(name, location, parent, base_mat, barrel_mat, scale=1.0, barrels=2, facing=-1):
@@ -142,7 +163,7 @@ def animate_root(root, bank=0.12, drift=0.6, frame_offset=0):
 def build_interceptor(mats):
     root = empty_root("Interceptor_ROOT", (-11, 2, 2.7))
     add_wedge("Interceptor_Hull", 6.2, 5.0, 1.0, (0, 0, 0), root, mats["allied_body"], nose=0.03, rear=0.62, bevel=0.13)
-    add_wedge("Interceptor_Cockpit", 2.7, 1.3, 0.7, (0, -0.9, 0.55), root, mats["dark"], nose=0.16, rear=0.8, bevel=0.09)
+    add_wedge("Interceptor_Cockpit", 2.7, 1.3, 0.7, (0, -0.9, 0.55), root, mats["canopy"], nose=0.16, rear=0.8, bevel=0.09)
     add_box("Interceptor_LeftWing", (2.6, 2.8, 0.18), (-2.4, 0.45, -0.12), root, mats["allied_body"], rotation=(0, 0, math.radians(-17)), bevel=0.09)
     add_box("Interceptor_RightWing", (2.6, 2.8, 0.18), (2.4, 0.45, -0.12), root, mats["allied_body"], rotation=(0, 0, math.radians(17)), bevel=0.09)
     for x in (-1.12, 1.12):
@@ -157,6 +178,10 @@ def build_interceptor(mats):
         add_box("Interceptor_WingInset", (1.18, 1.55, .055), (side * 2.35, .38, .03), root, mats["dark"], rotation=(0, 0, math.radians(side * 17)), bevel=.025)
         add_box("Interceptor_WingStripe", (.11, 1.72, .07), (side * 2.23, .22, .08), root, mats["orange"], rotation=(0, 0, math.radians(side * 17)), bevel=.015)
         add_cylinder("Interceptor_EngineCowl", .43, .36, (side * 1.12, 2.54, -.15), root, mats["dark"], vertices=20)
+        add_cylinder("Interceptor_EngineCore", .22, .18, (side * 1.12, 2.91, -.15), root, mats["engine_cyan"], vertices=20)
+        add_rivet_row("Interceptor_WingFastener", (side * 2.32, .18, .14), 5, .31, root, mats["fastener"], axis="y", radius=.035, depth=.028)
+        add_sphere("Interceptor_NavLight", .075, (side * 3.42, .62, .04), root, mats["nav_green" if side > 0 else "nav_red"], segments=10, rings=6)
+    add_box("Interceptor_NoseSeam", (.055, 2.25, .045), (0, -1.48, .49), root, mats["dark"], bevel=.012)
     add_vent_bank("Interceptor_Intake", (0, .92, .68), 4, .23, (.12, .46, .08), root, mats["dark"], axis="x")
     add_sphere("Interceptor_NoseSensor", .18, (0, -2.94, .08), root, mats["engine_cyan"])
     animate_root(root, bank=0.22, drift=1.2)
@@ -176,6 +201,8 @@ def build_wraith(mats):
         for y, width in ((-.65, .78), (.18, .94), (1.02, .66)):
             add_box("Wraith_BladeSegment", (width, .54, .10), (side * (1.43 + y * .28), y, .08), root, mats["dark"], rotation=(0, 0, math.radians(-side * 28)), bevel=.025)
         add_cylinder("Wraith_WingCannon", .09, 1.28, (side * 2.48, -.88, -.02), root, mats["enemy_armor"], vertices=10)
+        add_rivet_row("Wraith_BladeFastener", (side * 1.82, .28, .13), 4, .34, root, mats["enemy_fastener"], axis="y", radius=.036, depth=.028)
+        add_box("Wraith_BladeSeam", (.045, 1.82, .04), (side * 2.0, .25, .12), root, mats["dark"], rotation=(0, 0, math.radians(-side * 28)), bevel=.01)
     add_box("Wraith_SensorSpine", (.15, 2.9, .16), (0, .34, .67), root, mats["engine_red"], bevel=.025)
     add_sphere("Wraith_Eye", .16, (0, -2.28, .19), root, mats["engine_red"])
     animate_root(root, bank=0.34, drift=1.55, frame_offset=2)
@@ -197,6 +224,7 @@ def build_lancer(mats):
                 add_cylinder("Lancer_MissileCell", .09, .18, (x + col, 1.32 + row, 1.15), root, mats["engine_red"], vertices=10, rotation=(0, 0, 0))
         add_box("Lancer_BoomPanel", (1.14, 1.55, .09), (x, -.84, .54), root, mats["dark"], bevel=.035)
         add_box("Lancer_RailCannon", (.18, 3.9, .20), (x * 1.22, -2.38, -.18), root, mats["enemy_armor"], bevel=.035)
+        add_rivet_row("Lancer_PodFastener", (x, 1.34, 1.16), 4, .28, root, mats["enemy_fastener"], axis="y", radius=.052, depth=.04)
     add_box("Lancer_TargetSpine", (0.28, 5.8, 0.32), (0, 0.6, 1.22), root, mats["engine_red"], bevel=0.04)
     for y, width in ((-3.0, .82), (-1.65, 1.22), (-.15, 1.48), (1.45, 1.68), (2.82, 1.36)):
         add_box("Lancer_SpineArmor", (width, .76, .12), (0, y, 1.07), root, mats["enemy_armor"], bevel=.045)
@@ -223,6 +251,7 @@ def build_bulwark(mats):
     for x in (-3.0, 0, 3.0):
         for y in (-1.0, 1.8, 4.4):
             add_box("Bulwark_DeckPlate", (2.1, 1.65, .14), (x, y, 4.72), root, mats["enemy_body"], bevel=.055)
+            add_rivet_row("Bulwark_DeckBolts", (x, y, 4.81), 4, .42, root, mats["enemy_fastener"], axis="x", radius=.065, depth=.05)
     add_box("Bulwark_TrenchLight", (.22, 10.5, .18), (0, 2.15, 4.83), root, mats["engine_red"], bevel=.025)
     add_sphere("Bulwark_Radar", .42, (0, 4.4, 5.25), root, mats["engine_red"], segments=16, rings=10)
     for frame, angle in [(1, -0.12), (28, 0.12), (55, -0.08), (82, 0.10), (102, -0.12)]:
@@ -246,6 +275,8 @@ def build_corvette(mats):
     for side in (-1, 1):
         add_box("Corvette_Hangar", (.52, 2.55, .28), (side * 2.82, 1.18, .38), root, mats["dark"], bevel=.06)
         add_turret("Corvette_PointDefense", (side * 1.58, -1.28, 1.72), root, mats["allied_light"], mats["dark"], scale=.48, barrels=1)
+        add_rivet_row("Corvette_WingFastener", (side * 2.42, .72, .12), 6, .52, root, mats["fastener"], axis="y", radius=.045, depth=.035)
+        add_sphere("Corvette_NavLight", .10, (side * 3.25, -.85, .12), root, mats["nav_green" if side > 0 else "nav_red"], segments=10, rings=6)
     add_box("Corvette_BridgeGlass", (1.22, .58, .26), (0, -.12, 2.06), root, mats["engine_cyan"], bevel=.05)
     add_sphere("Corvette_Sensor", .22, (0, 2.2, 2.42), root, mats["engine_cyan"])
     animate_root(root, bank=0.10, drift=.8, frame_offset=4)
@@ -268,6 +299,7 @@ def build_cruiser(mats):
     for x in (-3.9, 0, 3.9):
         for y in (-4.6, -1.2, 2.2, 5.6):
             add_box("Cruiser_DeckPlate", (2.6, 2.25, .16), (x, y, 2.05 if x else 3.48), root, mats["allied_body"], bevel=.065)
+            add_rivet_row("Cruiser_DeckBolts", (x, y, (2.15 if x else 3.58)), 4, .52, root, mats["fastener"], axis="x", radius=.055, depth=.04)
     for side in (-1, 1):
         add_box("Cruiser_HangarBay", (1.1, 4.8, .70), (side * 6.1, 3.0, .62), root, mats["dark"], bevel=.10)
         add_turret("Cruiser_HeavyTurret", (side * 3.55, -3.6, 3.05), root, mats["allied_light"], mats["dark"], scale=1.15, barrels=2)
@@ -296,6 +328,7 @@ def build_dreadnought(mats):
         for y in (-11.5, -5.5, .5, 6.5, 12.0):
             width = 2.55 if x else 3.2
             add_box("Dreadnought_ArmorTile", (width, 4.4, .28), (x, y, 3.74), root, mats["enemy_armor" if (int(abs(x + y)) % 2) else "enemy_body"], bevel=.10)
+            add_rivet_row("Dreadnought_ArmorBolts", (x, y, 3.92), 4, width * .22, root, mats["enemy_fastener"], axis="x", radius=.075, depth=.055)
     for side in (-1, 1):
         for y, scale in ((-9.0, 1.25), (-2.5, 1.0), (6.0, .92)):
             add_turret("Dreadnought_Battery", (side * 7.0, y, 5.5), root, mats["enemy_armor"], mats["dark"], scale=scale, barrels=3)
@@ -369,14 +402,19 @@ def configure_scene():
 def main():
     clear_scene()
     mats = {
-        "allied_body": material("Clay Allied Hull", (0.27, 0.30, 0.31), metallic=.18, roughness=.58),
-        "allied_light": material("Clay Allied Armor", (0.42, 0.44, 0.43), metallic=.12, roughness=.52),
-        "enemy_body": material("Clay Enemy Hull", (0.10, 0.09, 0.10), metallic=.28, roughness=.6),
-        "enemy_armor": material("Clay Enemy Armor", (0.18, 0.17, 0.18), metallic=.25, roughness=.5),
-        "dark": material("Canopy Dark", (0.015, 0.035, 0.043), metallic=.45, roughness=.22),
-        "engine_cyan": material("Cyan Emissive", (0.02, 0.18, 0.20), metallic=.2, roughness=.28, emission=(0.05, .95, 1.0), emission_strength=6.0),
-        "engine_red": material("Crimson Emissive", (0.22, 0.015, 0.02), metallic=.2, roughness=.3, emission=(1.0, .025, .01), emission_strength=8.0),
-        "orange": material("Orange Marking", (.35, .09, .02), metallic=.15, roughness=.35, emission=(1.0, .18, .02), emission_strength=2.0),
+        "allied_body": material("Allied Gunmetal Hull", (0.055, 0.075, 0.086), metallic=.82, roughness=.31, coat=.16, coat_roughness=.2),
+        "allied_light": material("Allied Titanium Armor", (0.24, 0.285, 0.30), metallic=.76, roughness=.25, coat=.12, coat_roughness=.18),
+        "enemy_body": material("Dominion Black Iron", (0.014, 0.018, 0.024), metallic=.86, roughness=.34, coat=.08, coat_roughness=.22),
+        "enemy_armor": material("Dominion Carbon Armor", (0.07, 0.078, 0.092), metallic=.80, roughness=.27, coat=.10, coat_roughness=.17),
+        "dark": material("Recessed Black Metal", (0.006, 0.010, 0.014), metallic=.74, roughness=.19, coat=.08, coat_roughness=.12),
+        "canopy": material("Polarized Canopy Glass", (0.004, 0.024, 0.034), metallic=.18, roughness=.065, coat=.82, coat_roughness=.055),
+        "fastener": material("Titanium Fasteners", (0.32, 0.35, 0.36), metallic=.92, roughness=.18),
+        "enemy_fastener": material("Dark Steel Fasteners", (0.12, 0.13, 0.14), metallic=.94, roughness=.20),
+        "engine_cyan": material("Ion Engine Plasma", (0.006, 0.10, 0.13), metallic=.15, roughness=.16, emission=(0.03, .72, 1.0), emission_strength=9.0),
+        "engine_red": material("Dominion Reactor Glow", (0.15, 0.004, 0.008), metallic=.18, roughness=.20, emission=(1.0, .012, .006), emission_strength=10.0),
+        "orange": material("Ceramic Warning Marking", (.30, .055, .008), metallic=.42, roughness=.28, emission=(1.0, .10, .012), emission_strength=.8),
+        "nav_red": material("Port Navigation Light", (.15, .001, .002), roughness=.12, emission=(1.0, .005, .002), emission_strength=12.0),
+        "nav_green": material("Starboard Navigation Light", (.002, .12, .035), roughness=.12, emission=(.01, 1.0, .18), emission_strength=12.0),
     }
     build_interceptor(mats)
     build_corvette(mats)

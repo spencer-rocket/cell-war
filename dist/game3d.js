@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const CAMPAIGN = [
   {
@@ -93,7 +94,10 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.32;
+renderer.toneMappingExposure = 1.08;
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGenerator.fromScene(new RoomEnvironment(renderer), .035).texture;
+pmremGenerator.dispose();
 
 const world = new THREE.Group();
 const combatLayer = new THREE.Group();
@@ -161,10 +165,10 @@ class AudioDeck {
 const audio = new AudioDeck();
 
 function createEnvironment() {
-  scene.add(new THREE.HemisphereLight(0xa9ebff, 0x0b030a, 1.5));
-  const key = new THREE.DirectionalLight(0xa7efff, 5.4); key.position.set(-8, -7, 16); scene.add(key);
-  const cockpitGlow = new THREE.PointLight(0x55cfff, 105, 46, 1.8); cockpitGlow.position.set(10, -9, 13); scene.add(cockpitGlow);
-  const warm = new THREE.PointLight(0xff4a16, 180, 75, 1.6); warm.position.set(-16, 13, -16); scene.add(warm);
+  scene.add(new THREE.HemisphereLight(0x94d8e8, 0x080208, .74));
+  const key = new THREE.DirectionalLight(0xc6f4ff, 3.15); key.position.set(-8, -7, 16); scene.add(key);
+  const cockpitGlow = new THREE.PointLight(0x55cfff, 72, 46, 1.8); cockpitGlow.position.set(10, -9, 13); scene.add(cockpitGlow);
+  const warm = new THREE.PointLight(0xff4a16, 112, 75, 1.6); warm.position.set(-16, 13, -16); scene.add(warm);
 
   const starGeo = new THREE.BufferGeometry();
   const points = [];
@@ -216,6 +220,7 @@ async function loadFleet() {
     ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind) => {
       const root = gltf.scene.getObjectByName(`${kind}_ROOT`);
       shipLibrary[kind] = root ? root.clone(true) : makeFallbackShip(kind);
+      polishFleetMaterials(shipLibrary[kind],kind);
     });
     ui.connection.textContent = `3D FLEET ONLINE // ${gltf.animations.length} BLENDER MOTION TRACKS`;
   } catch (error) {
@@ -226,6 +231,16 @@ async function loadFleet() {
   if(player.ship&&game.mode==="playing"){
     combatLayer.remove(player.ship);player.ship=cloneShip("Interceptor",shipScales.Interceptor);player.ship.rotation.z=Math.PI;player.ship.position.set(player.x,player.y,.4);attachPlayerThrusters(player.ship);
   }
+}
+
+function polishFleetMaterials(root,kind) {
+  const hostile=["Wraith","Lancer","Bulwark","Dreadnought"].includes(kind);
+  root.traverse((child)=>{
+    if(!child.isMesh)return;
+    if(child.geometry&&!child.geometry.attributes.normal)child.geometry.computeVertexNormals();
+    const materials=Array.isArray(child.material)?child.material:[child.material];
+    materials.forEach((material)=>{if(!material||!material.isMeshStandardMaterial)return;material.envMapIntensity=hostile?.82:1.05;material.dithering=true;material.needsUpdate=true;});
+  });
 }
 
 function ensureFleetLoading() {
