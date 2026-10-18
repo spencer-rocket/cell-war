@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const CAMPAIGN = [
@@ -206,40 +205,74 @@ function createEnvironment() {
   world.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ color:0xff6338, size:.16, transparent:true, opacity:.22 })));
 }
 
-function makeFallbackShip(kind) {
-  const group = new THREE.Group();
-  const allied = new THREE.MeshStandardMaterial({ color:0x718087, metalness:.72, roughness:.36 });
-  const enemy = new THREE.MeshStandardMaterial({ color:0x1b1116, metalness:.8, roughness:.42 });
-  const cyan = new THREE.MeshBasicMaterial({ color:0x76e7e1 });
-  const red = new THREE.MeshBasicMaterial({ color:0xff263c });
-  const hostile = ["Wraith","Lancer","Bulwark","Dreadnought"].includes(kind);
-  const bodyMat = hostile ? enemy : allied, glow = hostile ? red : cyan;
-  const dims = { Interceptor:[4.8,6,1], Corvette:[7,12,2], Cruiser:[13,24,4], Wraith:[5.2,5.5,1], Lancer:[6.5,10.5,1.8], Bulwark:[11.5,18,4.2], Dreadnought:[23,40,8] }[kind];
-  const body = new THREE.Mesh(new THREE.BoxGeometry(...dims), bodyMat); group.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(dims[0]*.5, dims[1]*.5, 4), bodyMat); nose.rotation.x = Math.PI/2; nose.position.y = -dims[1]*.62; group.add(nose);
-  const engineCount = ["Interceptor","Wraith","Corvette","Lancer"].includes(kind) ? 2 : ["Cruiser","Bulwark"].includes(kind) ? 4 : 5;
-  for (let i=0; i<engineCount; i++) {
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.8,12), glow); engine.rotation.x=Math.PI/2;
-    engine.position.set((i-(engineCount-1)/2)*dims[0]/(engineCount+1),dims[1]/2+.25,0); group.add(engine);
+const brickBoxGeometry = new THREE.BoxGeometry(1,1,1);
+const brickStudGeometry = new THREE.CylinderGeometry(.22,.22,.18,12);
+const brickMaterialCache = new Map();
+
+function brickMaterial(color,translucent=false) {
+  const key=`${color}-${translucent}`;
+  if(!brickMaterialCache.has(key))brickMaterialCache.set(key,new THREE.MeshStandardMaterial({color,metalness:.04,roughness:.24,transparent:translucent,opacity:translucent?.82:1,envMapIntensity:1.25}));
+  return brickMaterialCache.get(key);
+}
+
+function addBrick(group,studBuckets,{x=0,y=0,z=0,w=1,l=1,h=.4,color=0x7b858c,studs=[0,0],rotation=0,translucent=false}) {
+  const block=new THREE.Mesh(brickBoxGeometry,brickMaterial(color,translucent));
+  block.position.set(x,y,z);block.scale.set(w,l,h);block.rotation.z=rotation;group.add(block);
+  const [studsX,studsY]=studs;if(!studsX||!studsY)return;
+  if(!studBuckets.has(color))studBuckets.set(color,[]);
+  const bucket=studBuckets.get(color),cos=Math.cos(rotation),sin=Math.sin(rotation);
+  for(let sx=0;sx<studsX;sx++)for(let sy=0;sy<studsY;sy++){
+    const localX=(sx-(studsX-1)/2)*(w/Math.max(1,studsX));
+    const localY=(sy-(studsY-1)/2)*(l/Math.max(1,studsY));
+    bucket.push([x+localX*cos-localY*sin,y+localX*sin+localY*cos,z+h/2+.09]);
   }
-  group.name = `${kind}_ROOT`; return group;
+}
+
+function finishBrickStuds(group,studBuckets) {
+  const dummy=new THREE.Object3D();
+  studBuckets.forEach((positions,color)=>{
+    const studs=new THREE.InstancedMesh(brickStudGeometry,brickMaterial(color),positions.length);
+    positions.forEach(([x,y,z],index)=>{dummy.position.set(x,y,z);dummy.rotation.set(Math.PI/2,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();studs.setMatrixAt(index,dummy.matrix);});
+    studs.instanceMatrix.needsUpdate=true;group.add(studs);
+  });
+}
+
+function makeFallbackShip(kind) {
+  const group=new THREE.Group(),studs=new Map(),hostile=["Wraith","Lancer","Bulwark","Dreadnought"].includes(kind);
+  const base=hostile?0x29252a:0x8f9ca3,dark=hostile?0x111014:0x39464d,accent=hostile?0x9e2431:0x168cb1,light=hostile?0x5b1a24:0xc4d0d3,glass=hostile?0x64121d:0x123f50;
+  const brick=(spec)=>addBrick(group,studs,spec);
+  if(kind==="Interceptor"){
+    brick({w:1.45,l:4.8,h:.64,color:base,studs:[2,6]});brick({z:-.38,w:2.3,l:3.5,h:.26,color:dark,studs:[2,4]});
+    brick({y:-2.55,z:.12,w:1.05,l:1.35,h:.52,color:light,studs:[1,2]});brick({y:-3.15,z:.1,w:.62,l:.7,h:.42,color:accent,studs:[1,1]});
+    brick({y:-.65,z:.54,w:1.02,l:1.45,h:.48,color:glass,studs:[1,2],translucent:true});
+    for(const side of[-1,1]){brick({x:side*1.42,y:.3,z:-.12,w:1.85,l:2.85,h:.3,color:base,studs:[2,3],rotation:-side*.18});brick({x:side*2.05,y:.92,z:.02,w:.9,l:1.35,h:.42,color:accent,studs:[1,2],rotation:-side*.18});brick({x:side*.78,y:2.18,z:.02,w:.52,l:1.15,h:.5,color:dark,studs:[1,1]});}
+  }else if(kind==="Corvette"){
+    brick({w:2.45,l:10.2,h:1.1,color:base,studs:[3,10]});brick({z:-.7,w:4.4,l:7.2,h:.45,color:dark,studs:[4,7]});brick({y:-5.5,z:.1,w:1.5,l:1.7,h:.75,color:light,studs:[2,2]});brick({y:-1.35,z:1,w:1.7,l:2.3,h:.7,color:glass,studs:[2,3],translucent:true});
+    for(const side of[-1,1]){brick({x:side*2.35,y:.6,z:-.05,w:2.2,l:5.8,h:.58,color:base,studs:[2,6],rotation:-side*.08});brick({x:side*2.75,y:3.25,z:.35,w:1.1,l:2.2,h:.7,color:accent,studs:[1,2]});}
+  }else if(kind==="Cruiser"){
+    brick({w:4.8,l:20.5,h:2.2,color:base,studs:[5,14]});brick({z:-1.4,w:8.2,l:15.5,h:.8,color:dark,studs:[6,12]});brick({y:-11.2,z:.15,w:2.8,l:3.1,h:1.35,color:light,studs:[3,3]});brick({y:-2.8,z:2.1,w:3.2,l:4.4,h:1.8,color:glass,studs:[3,4],translucent:true});brick({y:3.5,z:1.55,w:6.8,l:6.5,h:1.05,color:light,studs:[6,6]});
+    for(const side of[-1,1]){brick({x:side*4.55,y:1.6,z:-.15,w:4.1,l:13.2,h:1,color:base,studs:[4,11],rotation:-side*.055});brick({x:side*5.6,y:6.9,z:.65,w:2.1,l:4.2,h:1.2,color:accent,studs:[2,4]});}
+  }else if(kind==="Wraith"){
+    brick({w:1.25,l:4.7,h:.62,color:dark,studs:[2,6]});brick({y:-2.55,z:.08,w:.72,l:1.15,h:.48,color:accent,studs:[1,2]});brick({y:-.45,z:.55,w:.86,l:1.15,h:.48,color:glass,studs:[1,2],translucent:true});
+    for(const side of[-1,1]){brick({x:side*1.35,y:.15,z:-.06,w:1.8,l:3.75,h:.32,color:base,studs:[2,4],rotation:side*.22});brick({x:side*2.12,y:-.35,z:.08,w:.52,l:2.65,h:.42,color:accent,studs:[1,3],rotation:side*.22});brick({x:side*.75,y:2.08,z:.02,w:.48,l:.95,h:.48,color:dark,studs:[1,1]});}
+  }else if(kind==="Lancer"){
+    brick({w:2.05,l:9.1,h:1.05,color:base,studs:[2,10]});brick({z:-.66,w:3.7,l:7.3,h:.42,color:dark,studs:[4,8]});brick({y:-5.05,z:.04,w:1.15,l:1.4,h:.62,color:accent,studs:[1,2]});brick({y:-1.4,z:.9,w:1.3,l:2,h:.72,color:glass,studs:[2,2],translucent:true});
+    for(const side of[-1,1]){brick({x:side*2.05,y:.7,z:.08,w:1.75,l:5.6,h:.75,color:dark,studs:[2,6]});for(const y of[-1.2,.7,2.6])brick({x:side*2.05,y,z:.72,w:.72,l:1.15,h:.48,color:accent,studs:[1,1]});}
+  }else if(kind==="Bulwark"){
+    brick({w:5,l:15.5,h:2.6,color:base,studs:[5,13]});brick({z:-1.7,w:9.4,l:12.5,h:1.05,color:dark,studs:[7,10]});brick({y:-8.3,z:.1,w:3,l:2.2,h:1.35,color:accent,studs:[3,2]});brick({y:-2.8,z:2.45,w:3.2,l:3.7,h:1.55,color:glass,studs:[3,4],translucent:true});brick({y:3,z:2.1,w:6.4,l:5.4,h:1.4,color:light,studs:[6,5]});
+    for(const side of[-1,1]){brick({x:side*4.1,y:.8,z:.05,w:3.4,l:10.2,h:1.2,color:base,studs:[3,9]});brick({x:side*3.55,y:-4.8,z:1.65,w:2.15,l:3.4,h:1.15,color:accent,studs:[2,3]});brick({x:side*3.55,y:-6.5,z:2.05,w:.85,l:2.5,h:.65,color:dark,studs:[1,3]});}
+  }else{
+    brick({w:8.2,l:34,h:4.3,color:base,studs:[7,20]});brick({z:-2.8,w:14.5,l:28,h:1.4,color:dark,studs:[9,16]});brick({y:-18.5,z:.2,w:5.4,l:4.4,h:2.5,color:accent,studs:[5,4]});brick({y:-8,z:4,w:5.2,l:8.5,h:3.1,color:glass,studs:[5,7],translucent:true});brick({y:4,z:4.2,w:9.5,l:8.5,h:2.6,color:light,studs:[7,7]});brick({y:12.3,z:3.3,w:7.5,l:7.2,h:2.2,color:accent,studs:[6,6]});
+    for(const side of[-1,1]){brick({x:side*7.1,y:1,z:-.45,w:6.5,l:24,h:2,color:base,studs:[5,16],rotation:-side*.035});brick({x:side*10.5,y:4.5,z:.4,w:3.1,l:14.5,h:2.2,color:dark,studs:[3,10]});brick({x:side*7.2,y:-11.5,z:2.45,w:4.2,l:6.2,h:2.3,color:accent,studs:[4,5]});brick({x:side*7.2,y:-15.2,z:3.1,w:1.5,l:6.5,h:1.25,color:dark,studs:[2,5]});}
+  }
+  finishBrickStuds(group,studs);group.name=`${kind}_ROOT`;return group;
 }
 
 async function loadFleet() {
-  ui.connection.textContent = "FLIGHT READY // 3D FLEET STREAMING";
-  try {
-    const gltf = await new GLTFLoader().loadAsync("./assets/ships/voidbreaker_fleet.glb");
-    ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind) => {
-      const root = gltf.scene.getObjectByName(`${kind}_ROOT`);
-      shipLibrary[kind] = root ? root.clone(true) : makeFallbackShip(kind);
-      polishFleetMaterials(shipLibrary[kind],kind);
-    });
-    ui.connection.textContent = `3D FLEET ONLINE // ${gltf.animations.length} BLENDER MOTION TRACKS`;
-  } catch (error) {
-    console.warn("Using procedural 3D fleet fallback", error);
-    ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind) => shipLibrary[kind] = makeFallbackShip(kind));
-    ui.connection.textContent = "3D FLEET ONLINE // PROCEDURAL MODE";
-  }
+  ui.connection.textContent = "BRICK YARD // ASSEMBLING FLEET";
+  await new Promise((resolve)=>requestAnimationFrame(resolve));
+  ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind)=>{shipLibrary[kind]=makeFallbackShip(kind);polishFleetMaterials(shipLibrary[kind],kind);});
+  ui.connection.textContent = "BRICK FLEET ONLINE // 7 CUSTOM BUILDS";
   if(player.ship&&game.mode==="playing"){
     combatLayer.remove(player.ship);player.ship=cloneShip("Interceptor",shipScales.Interceptor);player.ship.rotation.z=Math.PI;player.ship.position.set(player.x,player.y,.4);attachPlayerThrusters(player.ship);
   }
