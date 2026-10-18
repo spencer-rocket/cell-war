@@ -97,7 +97,7 @@ const combatLayer = new THREE.Group();
 scene.add(world, combatLayer);
 
 const game = {
-  mode: "title", paused: false, pausedByModal: false, ready: false, act: 0, score: 0, kills: 0,
+  mode: "title", paused: false, pausedByModal: false, ready: true, act: 0, score: 0, kills: 0,
   combo: 1, comboTimer: 0, elapsed: 0, spawnTimer: 0, spawned: 0, waveClearedAt: 0,
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
@@ -113,6 +113,7 @@ const player = {
 const shipLibrary = {};
 const shipScales = { Interceptor:.48, Corvette:.28, Cruiser:.18, Wraith:.40, Lancer:.25, Bulwark:.15, Dreadnought:.20 };
 let lockRing = null;
+let fleetLoadPromise = null;
 
 function difficultySettings() { return DIFFICULTY[game.difficulty]; }
 function waveTarget() {
@@ -202,7 +203,7 @@ function makeFallbackShip(kind) {
 }
 
 async function loadFleet() {
-  ui.begin.disabled = true;
+  ui.connection.textContent = "FLIGHT READY // 3D FLEET STREAMING";
   try {
     const gltf = await new GLTFLoader().loadAsync("./assets/ships/voidbreaker_fleet.glb");
     ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind) => {
@@ -215,7 +216,14 @@ async function loadFleet() {
     ["Interceptor","Corvette","Cruiser","Wraith","Lancer","Bulwark","Dreadnought"].forEach((kind) => shipLibrary[kind] = makeFallbackShip(kind));
     ui.connection.textContent = "3D FLEET ONLINE // PROCEDURAL MODE";
   }
-  game.ready = true; ui.begin.disabled = false; ui.beginLabel.textContent = "BEGIN THE LAST FLIGHT";
+  if(player.ship&&game.mode==="playing"){
+    combatLayer.remove(player.ship);player.ship=cloneShip("Interceptor",shipScales.Interceptor);player.ship.rotation.z=Math.PI;player.ship.position.set(player.x,player.y,.4);
+  }
+}
+
+function ensureFleetLoading() {
+  if(!fleetLoadPromise)fleetLoadPromise=loadFleet();
+  return fleetLoadPromise;
 }
 
 function cloneShip(kind, scale=shipScales[kind]) {
@@ -249,6 +257,7 @@ function showBriefing(actIndex) {
 
 function resetGame() {
   if (!game.ready) return;
+  ensureFleetLoading();
   clearCombat();
   const difficulty=difficultySettings();
   Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false });
@@ -580,4 +589,5 @@ ui.difficultyButtons.forEach((button)=>button.addEventListener("click",()=>setDi
 $("#howToButton").addEventListener("click",openHowTo);$("#closeHowTo").addEventListener("click",closeHowTo);$("#gotItButton").addEventListener("click",closeHowTo);ui.modal.addEventListener("click",(event)=>{if(event.target===ui.modal)closeHowTo();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&game.mode==="playing"&&!game.paused)togglePause();});
 
-setDifficulty(game.difficulty);createEnvironment();resize();updateHud();loadFleet();requestAnimationFrame(frame);
+setDifficulty(game.difficulty);createEnvironment();resize();updateHud();requestAnimationFrame(frame);
+if("requestIdleCallback" in window)requestIdleCallback(()=>ensureFleetLoading(),{timeout:1200});else setTimeout(ensureFleetLoading,500);
