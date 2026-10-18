@@ -233,6 +233,12 @@ h2 { font-size: clamp(40px, 5.5vw, 84px); letter-spacing: -.045em; line-height: 
 .secondary-button { width: 100%; background: transparent; color: var(--cyan); border: 1px solid var(--cyan); }
 .secondary-button:hover { background: var(--cyan-soft); }
 .save-note { color: #5f6f75; font: 9px var(--display); letter-spacing: .08em; }
+.difficulty-picker { display: flex; align-items: center; gap: 7px; margin-top: 15px; color: #66777e; font: 600 8px var(--display); letter-spacing: .14em; }
+.difficulty-picker > span { margin-right: 4px; color: #8ba0a6; }
+.difficulty-picker button { min-width: 48px; height: 25px; padding: 0 8px; color: #708087; cursor: pointer; border: 1px solid var(--line); background: rgba(5,10,16,.66); font: 600 8px var(--display); letter-spacing: .1em; }
+.difficulty-picker button:hover { color: var(--cyan); border-color: rgba(118,231,225,.5); }
+.difficulty-picker button.active { color: var(--ink); border-color: var(--cyan); background: var(--cyan); }
+.difficulty-picker small { margin-left: 5px; max-width: 250px; color: #5f7076; font: 400 8px/1.35 var(--body); letter-spacing: 0; }
 
 .transmission-card {
   position: absolute;
@@ -373,6 +379,8 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
   .title-screen { justify-content: flex-start; padding-top: 11vh; }
   .title-screen .lede { font-size: 12px; }
   .save-note { display: none; }
+  .difficulty-picker { flex-wrap: wrap; }
+  .difficulty-picker small { flex-basis: 100%; margin: 2px 0 0; }
   .transmission-card { left: 24px; width: calc(100vw - 72px); bottom: 26px; }
   .transmission-card p { font-size: 10px; }
   .hud { inset: 18px 20px auto; grid-template-columns: 1fr 1fr; }
