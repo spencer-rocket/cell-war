@@ -107,7 +107,7 @@ scene.add(world, combatLayer);
 const game = {
   mode: "title", paused: false, pausedByModal: false, ready: true, act: 0, score: 0, kills: 0,
   combo: 1, comboTimer: 0, elapsed: 0, spawnTimer: 0, spawned: 0, waveClearedAt: 0,
-  choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], pickups: [], keys: new Set(),
+  choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
   forwardSpeed: 7.2
@@ -116,7 +116,8 @@ const game = {
 const player = {
   ship: null, x: 0, y: -7.2, speed: 8.7, radius: .62, health: 100, maxHealth: 100,
   shield: 0, weaponLevel: 1, cooldown: 0, drones: false, invulnerable: 0,
-  missiles: 6, maxMissiles: 6, missileCooldown: 0, missileReload: 0, target: null, lastHit: -999, thrusters: []
+  missiles: 6, maxMissiles: 6, missileCooldown: 0, missileReload: 0, target: null, lastHit: -999,
+  thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0
 };
 
 const shipLibrary = {};
@@ -124,6 +125,7 @@ const shipScales = { Interceptor:.55, Corvette:.31, Cruiser:.20, Wraith:.46, Lan
 let lockRing = null;
 let fleetLoadPromise = null;
 let flightGrid = null;
+let softParticleTexture = null;
 
 function difficultySettings() { return DIFFICULTY[game.difficulty]; }
 function waveTarget() {
@@ -255,12 +257,54 @@ function cloneShip(kind, scale=shipScales[kind]) {
   combatLayer.add(ship); return ship;
 }
 
+function getSoftParticleTexture() {
+  if(softParticleTexture)return softParticleTexture;
+  const surface=document.createElement("canvas");surface.width=96;surface.height=96;const context=surface.getContext("2d");
+  const gradient=context.createRadialGradient(48,48,0,48,48,47);gradient.addColorStop(0,"rgba(255,255,255,1)");gradient.addColorStop(.28,"rgba(255,255,255,.72)");gradient.addColorStop(1,"rgba(255,255,255,0)");
+  context.fillStyle=gradient;context.fillRect(0,0,96,96);softParticleTexture=new THREE.CanvasTexture(surface);return softParticleTexture;
+}
+
+function createEffectPuff(x,y,{z=.35,color=0x50606a,scale=.38,life=.72,opacity=.55,driftX=0,driftY=.18,grow=1.2,additive=false}={}) {
+  const material=new THREE.SpriteMaterial({map:getSoftParticleTexture(),color,transparent:true,opacity,depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending});
+  const sprite=new THREE.Sprite(material);sprite.position.set(x,y,z);sprite.scale.setScalar(scale);sprite.renderOrder=6;combatLayer.add(sprite);
+  game.effects.push({object:sprite,life,maxLife:life,baseScale:scale,baseOpacity:opacity,driftX,driftY,grow,spin:(Math.random()-.5)*1.8});
+}
+
+function createShockwave(x,y,color=0xff7048,big=false) {
+  const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:big?.72:.46,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.7,.9,32),material);ring.position.set(x,y,.44);ring.scale.setScalar(.08);ring.renderOrder=5;combatLayer.add(ring);
+  game.effects.push({object:ring,life:big?.7:.32,maxLife:big?.7:.32,baseScale:big?5.8:1.7,baseOpacity:material.opacity,driftX:0,driftY:0,grow:0,shockwave:true});
+}
+
 function attachPlayerThrusters(ship) {
-  player.thrusters=[];
+  player.thrusters=[];player.muzzles=[];player.weaponFlash=0;player.recoil=0;player.smokeAt=0;
   for(const x of[-1.12,1.12]){
     const material=new THREE.MeshBasicMaterial({color:0x8ffff6,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false});
     const flame=new THREE.Mesh(new THREE.ConeGeometry(.2,1.15,10),material);
     flame.position.set(x,3.25,-.08);flame.rotation.z=Math.PI;flame.renderOrder=5;ship.add(flame);player.thrusters.push(flame);
+  }
+  for(const x of[-.56,.56]){
+    const material=new THREE.MeshBasicMaterial({color:0xbaffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.18,8,6),material);muzzle.position.set(x,-3.18,.08);muzzle.visible=false;muzzle.renderOrder=7;ship.add(muzzle);player.muzzles.push(muzzle);
+  }
+}
+
+function attachEnemySystems(enemy) {
+  const profiles={
+    wraith:{engines:[-1.28,1.28],rear:2.48,length:.9,radius:.16,muzzle:-2.75},
+    warden:{engines:[-1.15,1.15],rear:2.35,length:.82,radius:.15,muzzle:-2.6},
+    lancer:{engines:[-1.8,1.8],rear:4.65,length:1.35,radius:.23,muzzle:-5.15},
+    bulwark:{engines:[-4,-1.35,1.35,4],rear:7.65,length:1.75,radius:.3,muzzle:-8.65},
+    boss:{engines:[-7.4,-3.7,0,3.7,7.4],rear:17.2,length:2.8,radius:.48,muzzle:-19.2}
+  };
+  const profile=profiles[enemy.type]||profiles.wraith;enemy.thrusters=[];enemy.muzzleFlash=0;enemy.recoil=0;enemy.previousX=enemy.x;enemy.damageFx=0;
+  for(const x of profile.engines){
+    const material=new THREE.MeshBasicMaterial({color:0xff4d36,transparent:true,opacity:.74,blending:THREE.AdditiveBlending,depthWrite:false});
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(profile.radius,profile.length,9),material);flame.position.set(x,profile.rear,-.08);flame.rotation.z=Math.PI;flame.renderOrder=5;enemy.ship.add(flame);enemy.thrusters.push(flame);
+  }
+  if(enemy.type!=="boss"){
+    const material=new THREE.MeshBasicMaterial({color:0xffb06b,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+    enemy.muzzle=new THREE.Mesh(new THREE.SphereGeometry(profile.radius*1.45,8,6),material);enemy.muzzle.position.set(0,profile.muzzle,.12);enemy.muzzle.visible=false;enemy.muzzle.renderOrder=7;enemy.ship.add(enemy.muzzle);
   }
 }
 
@@ -274,8 +318,9 @@ function createFlightGrid() {
 }
 
 function clearCombat() {
+  game.effects.forEach((effect)=>{effect.object?.geometry?.dispose();effect.object?.material?.dispose();});
   while (combatLayer.children.length) combatLayer.remove(combatLayer.children[0]);
-  game.bullets=[]; game.missiles=[]; game.enemies=[]; game.enemyBullets=[]; game.particles=[]; game.pickups=[]; player.ship=null; player.target=null; player.thrusters=[];
+  game.bullets=[]; game.missiles=[]; game.enemies=[]; game.enemyBullets=[]; game.particles=[]; game.effects=[]; game.pickups=[]; player.ship=null; player.target=null; player.thrusters=[];player.muzzles=[];
   if(lockRing){combatLayer.remove(lockRing);lockRing=null;}flightGrid=null;
 }
 
@@ -398,7 +443,7 @@ function shoot() {
     game.bullets.push({mesh,x,y:player.y+.65,vx:(i-(count-1)/2)*.12,vy:15.5,damage:level>=4?2:1,life:1.8,radius:.12});
   }
   if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:1,life:1.8,radius:.12});}}
-  player.cooldown=Math.max(.085,.20-player.weaponLevel*.018);audio.shoot();
+  player.cooldown=Math.max(.085,.20-player.weaponLevel*.018);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
 }
 
 function acquireTarget(fromX=player.x,fromY=player.y) {
@@ -434,12 +479,12 @@ function launchMissile() {
   if(game.mode!=="playing"||game.paused||player.missileCooldown>0||player.missiles<=0)return;
   const target=player.target&&!player.target.dead?player.target:acquireTarget();if(!target)return;
   const side=player.missiles%2===0?-1:1,mesh=createMissileMesh(),x=player.x+side*.72,y=player.y+.2;
-  mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage,splash:2.0,life:5.5});
+  mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage,splash:2.0,life:5.5,trailTimer:0});
   player.missiles-=1;player.missileCooldown=.72;player.missileReload=0;audio.missile();game.shake=.12;updateHud();
 }
 
 function detonateMissile(missile) {
-  if(missile.life<=0)return;missile.life=0;combatLayer.remove(missile.mesh);createExplosion(missile.x,missile.y,0xff8b35,false);audio.explode(false);game.shake=.26;
+  if(missile.life<=0)return;missile.life=0;combatLayer.remove(missile.mesh);createExplosion(missile.x,missile.y,0xff8b35,false);createShockwave(missile.x,missile.y,0xff9b57,false);audio.explode(false);game.shake=.26;
   for(const enemy of game.enemies){
     if(enemy.dead)continue;const distance=Math.hypot(enemy.x-missile.x,enemy.y-missile.y);if(distance>missile.splash+enemy.radius)continue;
     const falloff=Math.max(.35,1-distance/(missile.splash+enemy.radius));damageEnemy(enemy,Math.ceil(missile.damage*falloff),"missile");enemy.hitPulse=.12;if(enemy.hp<=0)destroyEnemy(enemy);
@@ -452,6 +497,7 @@ function updateMissiles(dt) {
     if(!missile.target||missile.target.dead)missile.target=acquireTarget(missile.x,missile.y);
     if(missile.target){const dx=missile.target.x-missile.x,dy=missile.target.y-missile.y,length=Math.hypot(dx,dy)||1;missile.speed=Math.min(15.5,missile.speed+dt*3.2);const steer=Math.min(1,dt*5.2);missile.vx=THREE.MathUtils.lerp(missile.vx,dx/length*missile.speed,steer);missile.vy=THREE.MathUtils.lerp(missile.vy,dy/length*missile.speed,steer);}
     missile.x+=missile.vx*dt;missile.y+=missile.vy*dt;missile.mesh.position.set(missile.x,missile.y,.72);missile.mesh.rotation.z=Math.atan2(-missile.vx,missile.vy);missile.mesh.children[2].scale.y=.8+Math.random()*.65;
+    missile.trailTimer-=dt;if(missile.trailTimer<=0){missile.trailTimer=.055;createEffectPuff(missile.x-missile.vx*.018,missile.y-missile.vy*.018,{z:.66,color:0x91e9f2,scale:.16,life:.34,opacity:.48,driftX:-missile.vx*.035,driftY:-missile.vy*.035,grow:1.4,additive:true});}
     if(missile.target&&!missile.target.dead&&Math.hypot(missile.x-missile.target.x,missile.y-missile.target.y)<missile.target.radius+.24)detonateMissile(missile);
   }
   game.missiles=game.missiles.filter((missile)=>missile.life>0);
@@ -468,7 +514,7 @@ function spawnEnemy(type,x=-99,y=11.5) {
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
   const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,shieldFlash:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;
+  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);
   if(type==="boss")attachBossDefense(enemy);
   game.enemies.push(enemy);return enemy;
 }
@@ -515,7 +561,8 @@ function damageEnemy(enemy,amount,source="cannon") {
     if(enemy.shieldHp<=0){showCombatFeed("AEGIS SHIELD COLLAPSED","gold");showDialogue("NS","COMMANDER NYRA SOL","Shield is down. Hit the living core before Drae can rebuild it.",2600);audio.explode(false);}
     return;
   }
-  enemy.hp-=amount;
+  enemy.hp-=amount;enemy.damageFx=0;enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);
+  if(enemy.type==="wraith"||enemy.type==="warden")enemy.phase+=source==="missile"?.9:(Math.random()-.5)*.45;
 }
 
 function spawnWave(dt) {
@@ -531,7 +578,7 @@ function spawnWave(dt) {
 }
 
 function updateEnemy(enemy,dt) {
-  enemy.age+=dt;enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);enemy.shieldFlash=Math.max(0,enemy.shieldFlash-dt);
+  enemy.age+=dt;enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);enemy.shieldFlash=Math.max(0,enemy.shieldFlash-dt);enemy.muzzleFlash=Math.max(0,enemy.muzzleFlash-dt);enemy.recoil=Math.max(0,enemy.recoil-dt*.72);enemy.damageFx-=dt;
   if(enemy.type==="boss"){
     enemy.y=Math.max(5.4,enemy.y-enemy.speed*dt);enemy.x=Math.sin(enemy.age*.42)*2.1;
     enemy.pointDefenseTimer-=dt;
@@ -558,12 +605,16 @@ function updateEnemy(enemy,dt) {
     }
     if(enemy.fireTimer<=0&&enemy.y<9.5){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.7)*difficultySettings().enemyFire;}
   }
-  enemy.ship.position.set(enemy.x,enemy.y,enemy.type==="boss"?.52:enemy.type==="bulwark"?.38:.3);
+  const lateralVelocity=(enemy.x-enemy.previousX)/Math.max(.001,dt);enemy.previousX=enemy.x;
+  enemy.ship.position.set(enemy.x,enemy.y+enemy.recoil,enemy.type==="boss"?.52:enemy.type==="bulwark"?.38:.3);
   const bank=enemy.type==="wraith"?.28:enemy.type==="lancer"?.12:enemy.type==="bulwark"?.025:.018;
-  enemy.ship.rotation.z=Math.sin(enemy.age*(enemy.type==="wraith"?3.1:1.1)+enemy.phase)*bank;
+  const desiredBank=THREE.MathUtils.clamp(-lateralVelocity*.075,-bank,bank);enemy.ship.rotation.z=THREE.MathUtils.lerp(enemy.ship.rotation.z,desiredBank,Math.min(1,dt*7));
   enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
   const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
   enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
+  enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;});
+  if(enemy.muzzle){const charging=enemy.fireTimer>0&&enemy.fireTimer<.34,muzzleEnergy=enemy.muzzleFlash>0?1:charging?1-enemy.fireTimer/.34:0;enemy.muzzle.visible=muzzleEnergy>0;enemy.muzzle.material.opacity=.25+muzzleEnergy*.72;enemy.muzzle.scale.setScalar(.7+muzzleEnergy*1.8);}
+  const hullRatio=enemy.hp/enemy.maxHp;if(hullRatio<.58&&enemy.damageFx<=0&&!(enemy.type==="boss"&&enemy.shieldHp>0)){enemy.damageFx=.13+Math.random()*.16;const spread=enemy.radius*.55;createEffectPuff(enemy.x+(Math.random()-.5)*spread,enemy.y+(Math.random()-.5)*spread,{z:.5,color:Math.random()>.7?0xff673c:0x36434a,scale:.2+enemy.radius*.13,life:.55+Math.random()*.45,opacity:.42,driftX:(Math.random()-.5)*.25,driftY:.32,grow:1.35,additive:false});}
   if(enemy.shieldMesh){const active=enemy.shieldHp>0;enemy.shieldMesh.visible=active;enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.rotation.y+=dt*.35;enemy.shieldMesh.rotation.z-=dt*.18;const pulse=1+Math.sin(enemy.age*3.4)*.025+enemy.shieldFlash*.42;enemy.shieldMesh.scale.set(pulse,pulse*.82,pulse*.52);enemy.shieldMesh.material.opacity=.14+Math.sin(enemy.age*4.2)*.035+enemy.shieldFlash*.72;}
   if(enemy.turrets)updateBossWeapons(enemy,dt);
 }
@@ -574,7 +625,7 @@ function spawnEnemyBullet(x,y,vx,vy,radius=.12,color=0xff3a43,damage=6) {
 }
 
 function fireAtPlayer(enemy) {
-  const dx=player.x-enemy.x,dy=player.y-enemy.y,base=Math.atan2(dy,dx);
+  const dx=player.x-enemy.x,dy=player.y-enemy.y,base=Math.atan2(dy,dx);enemy.muzzleFlash=.16;enemy.recoil=.12;
   if(enemy.attack==="spread"){
     for(const offset of[-.22,0,.22]){const angle=base+offset;spawnEnemyBullet(enemy.x,enemy.y-enemy.radius*.42,Math.cos(angle)*5.4,Math.sin(angle)*5.4,.13,0xff395b,4.5);}
   }else if(enemy.attack==="artillery"){
@@ -592,6 +643,8 @@ function createExplosion(x,y,color=0xff5a2c,big=false) {
   const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
   const points=new THREE.Points(geometry,new THREE.PointsMaterial({color,size:big?.24:.13,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
   points.position.set(x,y,0);combatLayer.add(points);game.particles.push({points,velocities,life:big?1.8:.8,maxLife:big?1.8:.8});
+  createEffectPuff(x,y,{z:.45,color,scale:big?2.4:.5,life:big?.75:.22,opacity:big?.85:.7,driftY:0,grow:big?1.8:1.2,additive:true});
+  if(big)createShockwave(x,y,color,true);
 }
 
 function createPickup(x,y) {
@@ -602,7 +655,7 @@ function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");combatLayer.remove(enemy.ship);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
+  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
@@ -634,9 +687,12 @@ function updatePlayer(dt) {
   const length=Math.hypot(dx,dy)||1;game.moveX=THREE.MathUtils.lerp(game.moveX,dx/length,.15);game.moveY=THREE.MathUtils.lerp(game.moveY,dy/length,.15);
   player.x+=dx/length*player.speed*dt;player.y+=dy/length*player.speed*.68*dt;player.x=THREE.MathUtils.clamp(player.x,-8.1,8.1);player.y=THREE.MathUtils.clamp(player.y,-8.2,1.8);
   let speedTarget=7.2+(player.y+7.2)*.35;if(accelerating)speedTarget+=2.4;if(braking)speedTarget-=2.8;speedTarget=THREE.MathUtils.clamp(speedTarget,4.2,11.6);game.forwardSpeed=THREE.MathUtils.lerp(game.forwardSpeed,speedTarget,Math.min(1,dt*2.6));
+  player.weaponFlash=Math.max(0,player.weaponFlash-dt);player.recoil=Math.max(0,player.recoil-dt*.9);
   if(player.ship){
-    player.ship.position.x=THREE.MathUtils.lerp(player.ship.position.x,player.x,.22);player.ship.position.y=THREE.MathUtils.lerp(player.ship.position.y,player.y,.22);player.ship.position.z=.4+Math.sin(game.elapsed*3.2)*.07;player.ship.rotation.z=Math.PI-game.moveX*.31;player.ship.rotation.x=game.moveY*.14;player.ship.visible=!(player.invulnerable>0&&Math.floor(player.invulnerable*14)%2);
+    player.ship.position.x=THREE.MathUtils.lerp(player.ship.position.x,player.x,.22);player.ship.position.y=THREE.MathUtils.lerp(player.ship.position.y,player.y,.22)-player.recoil;player.ship.position.z=.4+Math.sin(game.elapsed*3.2)*.07;player.ship.rotation.z=Math.PI-game.moveX*.31;player.ship.rotation.x=game.moveY*.14;player.ship.visible=!(player.invulnerable>0&&Math.floor(player.invulnerable*14)%2);
     player.thrusters.forEach((flame,index)=>{const flicker=Math.sin(game.elapsed*24+index*2.1)*.12+Math.random()*.08;const width=.82+flicker*.35;flame.scale.set(width,.62+game.forwardSpeed*.085+flicker,width);flame.material.opacity=.46+Math.min(.34,game.forwardSpeed*.024)+Math.random()*.06;});
+    player.muzzles.forEach((muzzle,index)=>{muzzle.visible=player.weaponFlash>0;muzzle.material.opacity=Math.min(1,player.weaponFlash*13);muzzle.scale.setScalar(.8+player.weaponFlash*12+index*.08);});
+    if(player.health/player.maxHealth<.36&&game.elapsed>=player.smokeAt){player.smokeAt=game.elapsed+.11+Math.random()*.09;createEffectPuff(player.x+(Math.random()-.5)*.55,player.y-.1,{z:.45,color:Math.random()>.75?0xff7345:0x46535a,scale:.26,life:.72,opacity:.46,driftX:(Math.random()-.5)*.18,driftY:-.28,grow:1.5});}
   }
 }
 
@@ -651,6 +707,11 @@ function updateParticles(dt) {
   game.particles=game.particles.filter((particle)=>{if(particle.life<=0){combatLayer.remove(particle.points);particle.points.geometry.dispose();particle.points.material.dispose();return false;}return true;});
 }
 
+function updateEffects(dt) {
+  game.effects.forEach((effect)=>{effect.life-=dt;const progress=1-Math.max(0,effect.life/effect.maxLife);if(effect.shockwave){const scale=effect.baseScale*Math.sin(Math.min(1,progress)*Math.PI*.5);effect.object.scale.setScalar(Math.max(.08,scale));effect.object.material.opacity=effect.baseOpacity*(1-progress);}else{effect.object.position.x+=effect.driftX*dt;effect.object.position.y+=effect.driftY*dt;effect.object.material.rotation+=effect.spin*dt;effect.object.material.opacity=effect.baseOpacity*Math.pow(1-progress,1.25);const scale=effect.baseScale*(1+effect.grow*progress);effect.object.scale.setScalar(scale);}});
+  game.effects=game.effects.filter((effect)=>{if(effect.life>0)return true;combatLayer.remove(effect.object);effect.object.geometry?.dispose();effect.object.material.dispose();return false;});
+}
+
 function checkWaveClear() {
   const mission=CAMPAIGN[game.act];if(game.spawned<waveTarget()||game.enemies.some((enemy)=>!enemy.dead)){game.waveClearedAt=0;return;}
   if(!game.waveClearedAt){game.waveClearedAt=game.elapsed;showDialogue(...mission.closing,3000);}
@@ -660,7 +721,7 @@ function checkWaveClear() {
 function update(dt) {
   game.elapsed+=dt;world.rotation.z+=dt*.0008;
   const tunnelSpeed=game.mode==="playing"?game.forwardSpeed:1.8;const starfield=world.getObjectByName("Starfield");if(starfield){starfield.rotation.z-=dt*.002;const attr=starfield.geometry.attributes.position;for(let i=2;i<attr.array.length;i+=3){attr.array[i]+=dt*tunnelSpeed;if(attr.array[i]>18)attr.array[i]=-88;}attr.needsUpdate=true;}
-  updateParticles(dt);
+  updateParticles(dt);updateEffects(dt);
   if(game.mode!=="playing"||game.paused)return;
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);
   if(difficultySettings().repairRate>0&&game.elapsed-player.lastHit>4.5&&player.health<player.maxHealth)player.health=Math.min(player.maxHealth,player.health+difficultySettings().repairRate*dt);
