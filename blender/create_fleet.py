@@ -35,7 +35,7 @@ def material(name, base, metallic=0.0, roughness=0.5, emission=None, emission_st
     return mat
 
 
-def apply_bevel(obj, width=0.08, segments=2):
+def apply_bevel(obj, width=0.08, segments=1):
     modifier = obj.modifiers.new(name="Edge Softening", type="BEVEL")
     modifier.width = width
     modifier.segments = segments
@@ -94,6 +94,31 @@ def add_fin(name, length, height, thickness, location, parent, mat, side=1):
     return obj
 
 
+def add_sphere(name, radius, location, parent, mat, segments=12, rings=8):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=radius, location=location)
+    obj = bpy.context.object
+    obj.name = name
+    obj.data.materials.append(mat)
+    obj.parent = parent
+    return obj
+
+
+def add_vent_bank(name, center, count, spacing, size, parent, mat, axis="x"):
+    for index in range(count):
+        offset = (index - (count - 1) / 2) * spacing
+        location = (center[0] + (offset if axis == "x" else 0), center[1] + (offset if axis == "y" else 0), center[2])
+        add_box(f"{name}_{index + 1}", size, location, parent, mat, bevel=0.018)
+
+
+def add_turret(name, location, parent, base_mat, barrel_mat, scale=1.0, barrels=2, facing=-1):
+    base = add_cylinder(f"{name}_Base", 0.46 * scale, 0.24 * scale, location, parent, base_mat, vertices=16, rotation=(0, 0, 0))
+    add_box(f"{name}_Housing", (0.72 * scale, 0.74 * scale, 0.30 * scale), (0, 0, 0.18 * scale), base, base_mat, bevel=0.07 * scale)
+    for index in range(barrels):
+        x = (index - (barrels - 1) / 2) * 0.22 * scale
+        add_box(f"{name}_Barrel_{index + 1}", (0.10 * scale, 1.45 * scale, 0.10 * scale), (x, facing * 0.86 * scale, 0.22 * scale), base, barrel_mat, bevel=0.018 * scale)
+    return base
+
+
 def empty_root(name, location):
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
@@ -126,6 +151,14 @@ def build_interceptor(mats):
     for x in (-2.15, 2.15):
         add_box("Interceptor_MissileRail", (0.24, 1.9, 0.18), (x, 0.72, -0.36), root, mats["dark"], bevel=0.04)
         add_cylinder("Interceptor_Missile", 0.10, 1.15, (x, -0.05, -0.48), root, mats["allied_light"], vertices=12)
+    for y, width in ((-1.72, 0.72), (-.72, 1.18), (.35, 1.55), (1.35, 1.82)):
+        add_box("Interceptor_DorsalPlate", (width, .62, .10), (0, y, .57), root, mats["allied_light"], bevel=.035)
+    for side in (-1, 1):
+        add_box("Interceptor_WingInset", (1.18, 1.55, .055), (side * 2.35, .38, .03), root, mats["dark"], rotation=(0, 0, math.radians(side * 17)), bevel=.025)
+        add_box("Interceptor_WingStripe", (.11, 1.72, .07), (side * 2.23, .22, .08), root, mats["orange"], rotation=(0, 0, math.radians(side * 17)), bevel=.015)
+        add_cylinder("Interceptor_EngineCowl", .43, .36, (side * 1.12, 2.54, -.15), root, mats["dark"], vertices=20)
+    add_vent_bank("Interceptor_Intake", (0, .92, .68), 4, .23, (.12, .46, .08), root, mats["dark"], axis="x")
+    add_sphere("Interceptor_NoseSensor", .18, (0, -2.94, .08), root, mats["engine_cyan"])
     animate_root(root, bank=0.22, drift=1.2)
     return root
 
@@ -138,6 +171,13 @@ def build_wraith(mats):
     add_wedge("Wraith_RedCanopy", 2.0, 0.9, 0.42, (0, -0.65, 0.52), root, mats["engine_red"], nose=0.08, rear=0.76, bevel=0.05)
     for x in (-0.72, 0.72):
         add_cylinder("Wraith_Engine", 0.28, 0.66, (x, 2.42, -0.12), root, mats["engine_red"], vertices=16)
+        add_cylinder("Wraith_EngineCowl", .37, .30, (x, 2.20, -.12), root, mats["enemy_armor"], vertices=16)
+    for side in (-1, 1):
+        for y, width in ((-.65, .78), (.18, .94), (1.02, .66)):
+            add_box("Wraith_BladeSegment", (width, .54, .10), (side * (1.43 + y * .28), y, .08), root, mats["dark"], rotation=(0, 0, math.radians(-side * 28)), bevel=.025)
+        add_cylinder("Wraith_WingCannon", .09, 1.28, (side * 2.48, -.88, -.02), root, mats["enemy_armor"], vertices=10)
+    add_box("Wraith_SensorSpine", (.15, 2.9, .16), (0, .34, .67), root, mats["engine_red"], bevel=.025)
+    add_sphere("Wraith_Eye", .16, (0, -2.28, .19), root, mats["engine_red"])
     animate_root(root, bank=0.34, drift=1.55, frame_offset=2)
     return root
 
@@ -151,7 +191,16 @@ def build_lancer(mats):
         for offset in (-0.28, 0.28):
             add_cylinder("Lancer_PodLight", 0.11, 0.35, (x + offset, 0.02, 0.72), root, mats["engine_red"], vertices=12)
         add_cylinder("Lancer_Engine", 0.48, 1.0, (x, 4.45, -0.16), root, mats["engine_red"], vertices=20)
+        add_cylinder("Lancer_EngineCowl", .62, .42, (x, 4.12, -.16), root, mats["enemy_armor"], vertices=20)
+        for col in (-.34, 0, .34):
+            for row in (-.52, 0, .52):
+                add_cylinder("Lancer_MissileCell", .09, .18, (x + col, 1.32 + row, 1.15), root, mats["engine_red"], vertices=10, rotation=(0, 0, 0))
+        add_box("Lancer_BoomPanel", (1.14, 1.55, .09), (x, -.84, .54), root, mats["dark"], bevel=.035)
+        add_box("Lancer_RailCannon", (.18, 3.9, .20), (x * 1.22, -2.38, -.18), root, mats["enemy_armor"], bevel=.035)
     add_box("Lancer_TargetSpine", (0.28, 5.8, 0.32), (0, 0.6, 1.22), root, mats["engine_red"], bevel=0.04)
+    for y, width in ((-3.0, .82), (-1.65, 1.22), (-.15, 1.48), (1.45, 1.68), (2.82, 1.36)):
+        add_box("Lancer_SpineArmor", (width, .76, .12), (0, y, 1.07), root, mats["enemy_armor"], bevel=.045)
+    add_sphere("Lancer_Tracker", .25, (0, -3.72, .58), root, mats["engine_red"])
     animate_root(root, bank=0.15, drift=1.0, frame_offset=6)
     return root
 
@@ -168,6 +217,14 @@ def build_bulwark(mats):
     for x in (-4.8, 4.8):
         add_box("Bulwark_Broadside", (1.4, 8.2, 1.6), (x, 1.4, 0.65), root, mats["enemy_armor"], bevel=0.18)
         add_box("Bulwark_BroadsideGlow", (0.18, 5.0, 0.28), (x * 1.01, 0.4, 0.7), root, mats["engine_red"], bevel=0.03)
+        add_vent_bank("Bulwark_BroadsideVent", (x * 1.015, 2.2, 1.68), 5, .72, (.16, .38, .28), root, mats["dark"], axis="y")
+    for x in (-3.15, 3.15):
+        add_turret("Bulwark_DefenseTurret", (x, -1.4, 4.75), root, mats["enemy_armor"], mats["dark"], scale=.86, barrels=2)
+    for x in (-3.0, 0, 3.0):
+        for y in (-1.0, 1.8, 4.4):
+            add_box("Bulwark_DeckPlate", (2.1, 1.65, .14), (x, y, 4.72), root, mats["enemy_body"], bevel=.055)
+    add_box("Bulwark_TrenchLight", (.22, 10.5, .18), (0, 2.15, 4.83), root, mats["engine_red"], bevel=.025)
+    add_sphere("Bulwark_Radar", .42, (0, 4.4, 5.25), root, mats["engine_red"], segments=16, rings=10)
     for frame, angle in [(1, -0.12), (28, 0.12), (55, -0.08), (82, 0.10), (102, -0.12)]:
         turret.rotation_euler[2] = angle
         turret.keyframe_insert(data_path="rotation_euler", frame=frame)
@@ -184,6 +241,13 @@ def build_corvette(mats):
         add_box("Corvette_Wing", (1.8, 5.0, 0.36), (x, 0.7, -0.15), root, mats["allied_light"], rotation=(0, 0, math.radians(6 * (1 if x > 0 else -1))), bevel=0.1)
         add_cylinder("Corvette_Engine", 0.55, 1.2, (x * .75, 5.2, -0.35), root, mats["engine_cyan"], vertices=24)
     add_box("Corvette_Spine", (0.36, 7.0, 0.34), (0, 0.5, 2.2), root, mats["orange"], bevel=0.04)
+    for y, width in ((-3.5, .95), (-2.0, 1.65), (-.4, 2.15), (1.4, 2.48), (3.0, 2.05)):
+        add_box("Corvette_DorsalPlate", (width, 1.0, .12), (0, y, 1.73), root, mats["allied_body"], bevel=.045)
+    for side in (-1, 1):
+        add_box("Corvette_Hangar", (.52, 2.55, .28), (side * 2.82, 1.18, .38), root, mats["dark"], bevel=.06)
+        add_turret("Corvette_PointDefense", (side * 1.58, -1.28, 1.72), root, mats["allied_light"], mats["dark"], scale=.48, barrels=1)
+    add_box("Corvette_BridgeGlass", (1.22, .58, .26), (0, -.12, 2.06), root, mats["engine_cyan"], bevel=.05)
+    add_sphere("Corvette_Sensor", .22, (0, 2.2, 2.42), root, mats["engine_cyan"])
     animate_root(root, bank=0.10, drift=.8, frame_offset=4)
     return root
 
@@ -201,6 +265,17 @@ def build_cruiser(mats):
         add_cylinder("Cruiser_Engine", 0.82, 1.6, (x, 10.4, -0.4), root, mats["engine_cyan"], vertices=24)
     for x in (-3.4, 3.4):
         add_box("Cruiser_EnergyChannel", (0.25, 9.0, 0.2), (x, 2.0, 1.8), root, mats["engine_cyan"], bevel=0.04)
+    for x in (-3.9, 0, 3.9):
+        for y in (-4.6, -1.2, 2.2, 5.6):
+            add_box("Cruiser_DeckPlate", (2.6, 2.25, .16), (x, y, 2.05 if x else 3.48), root, mats["allied_body"], bevel=.065)
+    for side in (-1, 1):
+        add_box("Cruiser_HangarBay", (1.1, 4.8, .70), (side * 6.1, 3.0, .62), root, mats["dark"], bevel=.10)
+        add_turret("Cruiser_HeavyTurret", (side * 3.55, -3.6, 3.05), root, mats["allied_light"], mats["dark"], scale=1.15, barrels=2)
+        add_turret("Cruiser_AftTurret", (side * 2.35, 5.8, 3.95), root, mats["allied_light"], mats["dark"], scale=.72, barrels=1, facing=1)
+    add_box("Cruiser_BridgeGlass", (2.5, .65, .48), (0, 1.2, 4.68), root, mats["engine_cyan"], bevel=.075)
+    add_cylinder("Cruiser_AntennaMast", .10, 2.6, (0, 4.0, 6.9), root, mats["allied_light"], vertices=10, rotation=(0, 0, 0))
+    add_sphere("Cruiser_AntennaTip", .23, (0, 4.0, 8.22), root, mats["engine_cyan"])
+    add_vent_bank("Cruiser_AftVent", (0, 8.4, 3.18), 7, .62, (.34, .72, .15), root, mats["dark"], axis="x")
     animate_root(root, bank=0.055, drift=.48, frame_offset=8)
     return root
 
@@ -216,6 +291,20 @@ def build_dreadnought(mats):
         add_box("Dreadnought_TowerLight", (0.3, 3.0, height * .55), (x, 1.8 + abs(x) * .15, 4.0 + height / 2), root, mats["engine_red"], bevel=0.02)
     for x in (-8.6, -4.3, 0, 4.3, 8.6):
         add_cylinder("Dreadnought_Engine", 1.35, 2.0, (x, 18.0, -1.0), root, mats["engine_red"], vertices=24)
+        add_cylinder("Dreadnought_EngineCowl", 1.62, .68, (x, 17.35, -1.0), root, mats["enemy_armor"], vertices=24)
+    for x in (-8.0, -4.0, 0, 4.0, 8.0):
+        for y in (-11.5, -5.5, .5, 6.5, 12.0):
+            width = 2.55 if x else 3.2
+            add_box("Dreadnought_ArmorTile", (width, 4.4, .28), (x, y, 3.74), root, mats["enemy_armor" if (int(abs(x + y)) % 2) else "enemy_body"], bevel=.10)
+    for side in (-1, 1):
+        for y, scale in ((-9.0, 1.25), (-2.5, 1.0), (6.0, .92)):
+            add_turret("Dreadnought_Battery", (side * 7.0, y, 5.5), root, mats["enemy_armor"], mats["dark"], scale=scale, barrels=3)
+        add_box("Dreadnought_Trench", (.30, 26.0, .32), (side * 5.1, 1.0, 5.05), root, mats["engine_red"], bevel=.035)
+        add_vent_bank("Dreadnought_VentBank", (side * 8.65, 7.5, 4.45), 8, 1.0, (.48, .58, .40), root, mats["dark"], axis="y")
+    for y in (-10.0, -4.0, 2.0, 8.0):
+        add_box("Dreadnought_CenterTrench", (.34, 3.9, .30), (0, y, 4.2), root, mats["engine_red"], bevel=.04)
+    add_cylinder("Dreadnought_CommandMast", .20, 5.0, (0, 6.0, 15.0), root, mats["enemy_armor"], vertices=12, rotation=(0, 0, 0))
+    add_sphere("Dreadnought_CommandBeacon", .52, (0, 6.0, 17.55), root, mats["engine_red"], segments=16, rings=10)
     core = add_cylinder("Dreadnought_LivingCore", 2.5, 1.3, (0, -18.6, 0), root, mats["engine_red"], vertices=32)
     core.rotation_euler = (math.pi / 2, 0, 0)
     for frame, scale in [(1, 1.0), (22, 1.18), (45, .94), (68, 1.14), (90, 1.0)]:
