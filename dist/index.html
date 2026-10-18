@@ -53,6 +53,7 @@
           <div class="hud-block health-block">
             <div class="hud-label"><span>HULL INTEGRITY</span><b id="healthValue">100%</b></div>
             <div class="meter"><i id="healthBar"></i></div>
+            <div class="missile-readout"><span id="missileStatus">MISSILES 06 / 06</span><b id="lockStatus">NO LOCK</b></div>
           </div>
           <div class="mission-chip">
             <span id="actLabel">ACT I</span>
@@ -148,6 +149,7 @@
             <div class="instruction-grid">
               <div><kbd>WASD</kbd><kbd>↑↓←→</kbd><span>Move your starfighter</span></div>
               <div><kbd>SPACE</kbd><span>Fire primary cannons</span></div>
+              <div><kbd>M</kbd><kbd>SHIFT</kbd><span>Launch a lock-on missile</span></div>
               <div><kbd>P</kbd><span>Pause the battle</span></div>
             </div>
             <p>On touch devices, drag anywhere on the playfield to steer. Your cannons fire automatically.</p>
@@ -156,12 +158,15 @@
         </section>
 
         <div class="pause-label hidden" id="pauseLabel"><span>COMBAT PAUSED</span><small>PRESS P TO RESUME</small></div>
+        <button class="missile-button hidden" id="missileButton" type="button" aria-label="Launch lock-on missile">
+          <span>LOCK + FIRE</span><b id="missileButtonCount">06</b>
+        </button>
         <div class="touch-hint hidden" id="touchHint">DRAG TO STEER // AUTO-FIRE ENABLED</div>
       </section>
 
       <footer class="footerbar">
         <span>BUILD 7.14 // VOIDBREAKER PROTOCOL</span>
-        <div><span>MOVE <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
+        <div><span>MOVE <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>MISSILE <kbd>M</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
         <span>© 2249 FREE SYSTEMS</span>
       </footer>
     </main>

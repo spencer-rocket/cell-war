@@ -123,7 +123,55 @@ def build_interceptor(mats):
     for x in (-1.12, 1.12):
         add_cylinder("Interceptor_Engine", 0.34, 0.8, (x, 2.78, -0.15), root, mats["engine_cyan"], vertices=20)
         add_box("Interceptor_Weapon", (0.16, 2.2, 0.16), (x * 1.8, -0.5, -0.18), root, mats["orange"], bevel=0.03)
+    for x in (-2.15, 2.15):
+        add_box("Interceptor_MissileRail", (0.24, 1.9, 0.18), (x, 0.72, -0.36), root, mats["dark"], bevel=0.04)
+        add_cylinder("Interceptor_Missile", 0.10, 1.15, (x, -0.05, -0.48), root, mats["allied_light"], vertices=12)
     animate_root(root, bank=0.22, drift=1.2)
+    return root
+
+
+def build_wraith(mats):
+    root = empty_root("Wraith_ROOT", (-14.5, -8.0, 5.0))
+    add_wedge("Wraith_Core", 5.5, 3.1, 0.9, (0, 0, 0), root, mats["enemy_body"], nose=0.02, rear=0.72, bevel=0.11)
+    add_box("Wraith_LeftBlade", (2.7, 2.8, 0.20), (-2.0, 0.35, -0.08), root, mats["enemy_armor"], rotation=(0, 0, math.radians(28)), bevel=0.07)
+    add_box("Wraith_RightBlade", (2.7, 2.8, 0.20), (2.0, 0.35, -0.08), root, mats["enemy_armor"], rotation=(0, 0, math.radians(-28)), bevel=0.07)
+    add_wedge("Wraith_RedCanopy", 2.0, 0.9, 0.42, (0, -0.65, 0.52), root, mats["engine_red"], nose=0.08, rear=0.76, bevel=0.05)
+    for x in (-0.72, 0.72):
+        add_cylinder("Wraith_Engine", 0.28, 0.66, (x, 2.42, -0.12), root, mats["engine_red"], vertices=16)
+    animate_root(root, bank=0.34, drift=1.55, frame_offset=2)
+    return root
+
+
+def build_lancer(mats):
+    root = empty_root("Lancer_ROOT", (-6.5, -8.5, 3.4))
+    add_wedge("Lancer_CenterHull", 10.5, 4.5, 1.8, (0, 0, 0), root, mats["enemy_body"], nose=0.05, rear=0.82, bevel=0.16)
+    for x in (-2.7, 2.7):
+        add_wedge("Lancer_AttackBoom", 8.0, 2.3, 1.25, (x, 0.65, -0.08), root, mats["enemy_armor"], nose=0.04, rear=0.78, bevel=0.13)
+        add_box("Lancer_MissilePod", (1.25, 2.6, 0.75), (x, 1.4, 0.72), root, mats["dark"], bevel=0.12)
+        for offset in (-0.28, 0.28):
+            add_cylinder("Lancer_PodLight", 0.11, 0.35, (x + offset, 0.02, 0.72), root, mats["engine_red"], vertices=12)
+        add_cylinder("Lancer_Engine", 0.48, 1.0, (x, 4.45, -0.16), root, mats["engine_red"], vertices=20)
+    add_box("Lancer_TargetSpine", (0.28, 5.8, 0.32), (0, 0.6, 1.22), root, mats["engine_red"], bevel=0.04)
+    animate_root(root, bank=0.15, drift=1.0, frame_offset=6)
+    return root
+
+
+def build_bulwark(mats):
+    root = empty_root("Bulwark_ROOT", (5.5, -10.0, 1.2))
+    add_wedge("Bulwark_ArmoredHull", 18.0, 11.5, 4.2, (0, 0, 0), root, mats["enemy_body"], nose=0.18, rear=0.9, bevel=0.28)
+    add_box("Bulwark_UpperBastion", (7.2, 8.2, 3.1), (0, 1.4, 3.1), root, mats["enemy_armor"], bevel=0.32)
+    turret = add_cylinder("Bulwark_Turret", 1.65, 1.2, (0, -1.0, 5.15), root, mats["enemy_armor"], vertices=24, rotation=(0, 0, 0))
+    for x in (-0.62, 0.62):
+        add_box("Bulwark_ArtilleryBarrel", (0.36, 7.0, 0.38), (x, -3.1, 0.05), turret, mats["dark"], bevel=0.06)
+    for x in (-4.1, -1.35, 1.35, 4.1):
+        add_cylinder("Bulwark_Engine", 0.72, 1.3, (x, 8.25, -0.55), root, mats["engine_red"], vertices=22)
+    for x in (-4.8, 4.8):
+        add_box("Bulwark_Broadside", (1.4, 8.2, 1.6), (x, 1.4, 0.65), root, mats["enemy_armor"], bevel=0.18)
+        add_box("Bulwark_BroadsideGlow", (0.18, 5.0, 0.28), (x * 1.01, 0.4, 0.7), root, mats["engine_red"], bevel=0.03)
+    for frame, angle in [(1, -0.12), (28, 0.12), (55, -0.08), (82, 0.10), (102, -0.12)]:
+        turret.rotation_euler[2] = angle
+        turret.keyframe_insert(data_path="rotation_euler", frame=frame)
+    animate_root(root, bank=0.045, drift=0.42, frame_offset=10)
     return root
 
 
@@ -244,6 +292,9 @@ def main():
     build_interceptor(mats)
     build_corvette(mats)
     build_cruiser(mats)
+    build_wraith(mats)
+    build_lancer(mats)
+    build_bulwark(mats)
     build_dreadnought(mats)
     add_camera_and_lights()
     configure_scene()
