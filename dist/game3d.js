@@ -112,7 +112,7 @@ const game = {
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
-  forwardSpeed: 7.2, tacticalEnergy: 100, maxTacticalEnergy: 100, focusTimer: 0, focusTarget: null, aegisTimer: 0, aegisHp: 0
+  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0
 };
 
 const player = {
@@ -122,10 +122,11 @@ const player = {
   thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null
 };
 
-const TACTICS = {
-  focus:{cost:35,duration:6},
-  aegis:{cost:45,duration:6,hp:34},
-  emp:{cost:65,duration:3.2}
+const POWER_PROFILES = {
+  balanced:{damage:1,fire:1,speed:1,incoming:1,missile:1,heat:0,label:"BALANCED"},
+  weapons:{damage:1.55,fire:.76,speed:.8,incoming:1.18,missile:1.2,heat:13,label:"WEAPONS"},
+  shields:{damage:.72,fire:1.12,speed:.76,incoming:.62,missile:.86,heat:-17,label:"SHIELDS"},
+  engines:{damage:.82,fire:1.02,speed:1.38,incoming:.82,missile:.92,heat:8,label:"ENGINES"}
 };
 
 const shipLibrary = {};
@@ -136,6 +137,7 @@ let flightGrid = null;
 let softParticleTexture = null;
 
 function difficultySettings() { return DIFFICULTY[game.difficulty]; }
+function powerProfile() { return POWER_PROFILES[game.powerMode]||POWER_PROFILES.balanced; }
 function waveTarget() {
   if (game.act === 2) return 1;
   return Math.max(5, Math.round(CAMPAIGN[game.act].count * difficultySettings().waveScale));
@@ -367,7 +369,7 @@ function resetGame() {
   ensureFleetLoading();
   clearCombat();
   const difficulty=difficultySettings();
-  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,tacticalEnergy:100,focusTimer:0,focusTarget:null,aegisTimer:0,aegisHp:0 });
+  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0 });
   Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999 });
   updateHud(); showBriefing(0);
 }
@@ -447,14 +449,14 @@ function createLaser(color=0x76e7e1, enemy=false) {
 
 function shoot() {
   if(!player.ship)return;
-  const level=Math.min(player.weaponLevel,5), count=level, spread=.28;
+  const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile();
   for(let i=0;i<count;i++){
     const x=player.x+(i-(count-1)/2)*spread;
     const mesh=createLaser(0x8ffff6,false);mesh.position.set(x,player.y+.65,.2);
-    game.bullets.push({mesh,x,y:player.y+.65,vx:(i-(count-1)/2)*.12,vy:15.5,damage:level>=4?2:1,life:1.8,radius:.12,focusTarget:game.focusTimer>0?game.focusTarget:null});
+    game.bullets.push({mesh,x,y:player.y+.65,vx:(i-(count-1)/2)*.12,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12});
   }
-  if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:1,life:1.8,radius:.12});}}
-  player.cooldown=Math.max(.075,(.20-player.weaponLevel*.018)*(game.focusTimer>0?.82:1));player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
+  if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:profile.damage,life:1.8,radius:.12});}}
+  player.cooldown=Math.max(.075,(.20-player.weaponLevel*.018)*profile.fire);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
 }
 
 function acquireTarget(fromX=player.x,fromY=player.y) {
@@ -468,41 +470,31 @@ function acquireTarget(fromX=player.x,fromY=player.y) {
 }
 
 function cycleTarget(direction=1) {
-  if(game.mode!=="playing"||game.paused)return;
+  if(game.mode!=="playing")return;
   const candidates=game.enemies.filter((enemy)=>!enemy.dead&&enemy.y>player.y-.5).sort((a,b)=>a.y-b.y||b.radius-a.radius);
   if(!candidates.length){player.target=null;showCombatFeed("NO HOSTILE TARGETS IN ARC","gold");return;}
   const current=candidates.indexOf(player.target),next=current<0?0:(current+direction+candidates.length)%candidates.length;
-  player.target=candidates[next];if(game.focusTimer>0)game.focusTarget=player.target;
+  player.target=candidates[next];
   showCombatFeed(`PRIORITY TARGET // ${player.target.kind.toUpperCase()} ${player.target.role}`,"cyan");updateTargetLock();updateHud();
 }
 
 function activateTactic(name) {
   if(name==="cycle"){cycleTarget(1);return;}
-  if(game.mode!=="playing"||game.paused||!TACTICS[name])return;
-  const tactic=TACTICS[name];
-  if(game.tacticalEnergy<tactic.cost){showCombatFeed(`COMMAND ENERGY LOW // ${tactic.cost} REQUIRED`,"gold");return;}
-  if(name==="focus"){
-    const target=player.target&&!player.target.dead?player.target:acquireTarget();if(!target){showCombatFeed("FOCUS FIRE REQUIRES A TARGET","gold");return;}
-    game.focusTarget=target;player.target=target;game.focusTimer=tactic.duration;showCombatFeed(`FOCUS FIRE // ${target.kind.toUpperCase()} MARKED`,"cyan");
-  }else if(name==="aegis"){
-    game.aegisTimer=tactic.duration;game.aegisHp=tactic.hp;showCombatFeed(`AEGIS SCREEN // ${tactic.hp} CAPACITY`,"cyan");
-  }else if(name==="emp"){
-    game.enemies.forEach((enemy)=>{if(enemy.dead)return;enemy.disabledTimer=Math.max(enemy.disabledTimer,enemy.type==="boss"?1.35:tactic.duration);if(enemy.type==="boss"&&enemy.shieldHp>0)damageEnemy(enemy,12,"emp");});
-    game.enemyBullets.forEach((bullet)=>{createEffectPuff(bullet.x,bullet.y,{z:.35,color:0x76e7e1,scale:.16,life:.28,opacity:.58,grow:1.4,additive:true});removeProjectile(bullet);});game.enemyBullets=[];
-    createShockwave(player.x,player.y,0x76e7e1,true);game.shake=.22;showCombatFeed("EMP PULSE // HOSTILE SYSTEMS DISRUPTED","cyan");audio.pickup();
-  }
-  game.tacticalEnergy=Math.max(0,game.tacticalEnergy-tactic.cost);updateHud();
+  if(game.mode!=="playing"||!POWER_PROFILES[name])return;
+  if(game.powerSwitchCooldown>0){showCombatFeed(`REACTOR BUSY // ${game.powerSwitchCooldown.toFixed(1)}s`,"gold");return;}
+  game.powerMode=game.powerMode===name?"balanced":name;game.powerSwitchCooldown=1.2;
+  const copy={balanced:"OUTPUT NORMALIZED",weapons:"CANNONS AMPLIFIED // SHIELDS EXPOSED",shields:"SHIELD REGEN // WEAPONS REDUCED",engines:"EVASIVE THRUST // WEAPONS REDUCED"}[game.powerMode];
+  showCombatFeed(`REACTOR // ${copy}`,game.powerMode==="weapons"?"orange":"cyan");audio.pickup();updateHud();
 }
 
 function updateTargetLock() {
-  if(game.focusTimer>0&&game.focusTarget&&!game.focusTarget.dead)player.target=game.focusTarget;
   player.target=player.target&&!player.target.dead&&player.target.y>player.y-.5?player.target:acquireTarget();
   if(!player.target){if(lockRing)lockRing.visible=false;return;}
   if(!lockRing){
     lockRing=new THREE.Mesh(new THREE.RingGeometry(.56,.67,32),new THREE.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.76,side:THREE.DoubleSide,depthTest:false}));
     lockRing.renderOrder=9;combatLayer.add(lockRing);
   }
-  const focused=game.focusTimer>0&&game.focusTarget===player.target;lockRing.visible=true;lockRing.material.color.setHex(focused?0x76e7e1:0xff6a3d);lockRing.material.opacity=focused?.95:.76;lockRing.position.set(player.target.x,player.target.y,.85);lockRing.scale.setScalar(Math.max(1,player.target.radius*1.05)*(focused?1.12:1));lockRing.rotation.z-=focused?.075:.035;
+  const guarded=guardingBulwark(player.target);lockRing.visible=true;lockRing.material.color.setHex(guarded?0xe8bd68:0xff6a3d);lockRing.material.opacity=guarded?.95:.76;lockRing.position.set(player.target.x,player.target.y,.85);lockRing.scale.setScalar(Math.max(1,player.target.radius*1.05)*(guarded?1.12:1));lockRing.rotation.z-=guarded?.055:.035;
 }
 
 function createMissileMesh() {
@@ -518,7 +510,7 @@ function launchMissile() {
   if(game.mode!=="playing"||game.paused||player.missileCooldown>0||player.missiles<=0)return;
   const target=player.target&&!player.target.dead?player.target:acquireTarget();if(!target)return;
   const side=player.missiles%2===0?-1:1,mesh=createMissileMesh(),x=player.x+side*.72,y=player.y+.2;
-  mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage*(game.focusTimer>0&&game.focusTarget===target?1.3:1),splash:2.0,life:5.5,trailTimer:0});
+  mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage*powerProfile().missile,splash:2.0,life:5.5,trailTimer:0});
   player.missiles-=1;player.missileCooldown=.72;player.missileReload=0;audio.missile();game.shake=.12;updateHud();
 }
 
@@ -542,6 +534,25 @@ function updateMissiles(dt) {
   game.missiles=game.missiles.filter((missile)=>missile.life>0);
 }
 
+function guardingBulwark(enemy) {
+  if(!enemy||enemy.type==="bulwark"||enemy.type==="boss")return null;
+  return game.enemies.find((unit)=>!unit.dead&&unit.type==="bulwark"&&Math.hypot(unit.x-enemy.x,unit.y-enemy.y)<4.15)||null;
+}
+
+function counterLabel(enemy) {
+  if(guardingBulwark(enemy))return "GUARDED";
+  if(enemy.type==="wraith")return "CANNON +";
+  if(enemy.type==="lancer"||enemy.type==="bulwark")return "MISSILE +";
+  if(enemy.type==="warden")return "CANNON +";
+  if(enemy.type==="boss"&&enemy.shieldHp>0)return "MISSILE +";
+  return "HULL";
+}
+
+function attachGuardAura(enemy) {
+  const group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:0xe8bd68,transparent:true,opacity:.19,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
+  const outer=new THREE.Mesh(new THREE.RingGeometry(3.75,3.82,48),material),inner=new THREE.Mesh(new THREE.RingGeometry(3.1,3.14,48),material.clone());inner.material.opacity=.1;group.add(outer,inner);group.position.set(enemy.x,enemy.y,.08);group.renderOrder=2;combatLayer.add(group);enemy.guardAura=group;
+}
+
 function spawnEnemy(type,x=-99,y=11.5) {
   const baseConfig={
     wraith:{kind:"Wraith",role:"INTERCEPTOR",scale:.46,hp:3,speed:3.65,worth:120,fire:2.25,radius:.68,attack:"single"},
@@ -553,7 +564,7 @@ function spawnEnemy(type,x=-99,y=11.5) {
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
   const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,shieldFlash:0,disabledTimer:0,empFx:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);
+  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);if(type==="bulwark")attachGuardAura(enemy);
   if(type==="boss")attachBossDefense(enemy);
   game.enemies.push(enemy);return enemy;
 }
@@ -600,6 +611,11 @@ function damageEnemy(enemy,amount,source="cannon") {
     if(enemy.shieldHp<=0){showCombatFeed("AEGIS SHIELD COLLAPSED","gold");showDialogue("NS","COMMANDER NYRA SOL","Shield is down. Hit the living core before Drae can rebuild it.",2600);audio.explode(false);}
     return;
   }
+  if(enemy.type==="wraith"){amount*=source==="cannon"?1.35:source==="missile"?.62:1;}
+  if(enemy.type==="lancer"){amount*=source==="missile"?1.2:source==="cannon"?.9:1;}
+  if(enemy.type==="bulwark"){amount*=source==="missile"?1.55:source==="cannon"?.62:1;}
+  if(enemy.type==="warden"){amount*=source==="cannon"?1.15:source==="missile"?.68:1;}
+  const guardian=guardingBulwark(enemy);if(guardian){amount*=source==="missile"?.74:.48;guardian.guardPulse=.28;if(game.elapsed-(enemy.lastGuardNotice||-9)>1.2){enemy.lastGuardNotice=game.elapsed;showCombatFeed(`${enemy.kind.toUpperCase()} GUARDED // BREAK THE BULWARK`,"gold");}}
   enemy.hp-=amount;enemy.damageFx=0;enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);
   if(enemy.type==="wraith"||enemy.type==="warden")enemy.phase+=source==="missile"?.9:(Math.random()-.5)*.45;
 }
@@ -610,14 +626,17 @@ function spawnWave(dt) {
   if(game.act===2){spawnEnemy("boss",0,13);game.spawned=1;game.spawnTimer=999;}
   else{
     let type="wraith";
-    if(game.act===0){const roll=Math.random();type=roll<.62?"wraith":roll<.90?"lancer":"bulwark";}
+    if(game.act===0&&game.spawned===0)type="bulwark";
+    else if(game.act===0){const roll=Math.random();type=roll<.55?"wraith":roll<.80?"lancer":"bulwark";}
     else{const roll=Math.random();type=roll<.34?"wraith":roll<.68?"lancer":"bulwark";}
-    spawnEnemy(type);game.spawned+=1;game.spawnTimer=(game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
+    const primary=spawnEnemy(type);game.spawned+=1;
+    if(type==="bulwark"&&game.spawned<targetCount&&game.enemies.filter((enemy)=>!enemy.dead).length<difficultySettings().activeCap){const side=primary.x>0?-1:1,escort=spawnEnemy("lancer",THREE.MathUtils.clamp(primary.x+side*2.35,-7.1,7.1),12.1);escort.formationLeader=primary;escort.formationOffsetX=side*2.35;escort.formationOffsetY=.62;game.spawned+=1;showCombatFeed("BULWARK FORMATION // FRIGATE GUARDED","orange");}
+    game.spawnTimer=(type==="bulwark"?1.15:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
   }
 }
 
 function updateEnemy(enemy,dt) {
-  enemy.disabledTimer=Math.max(0,enemy.disabledTimer-dt);const disabled=enemy.disabledTimer>0,moveDt=dt*(disabled?.16:1);enemy.age+=moveDt;if(!disabled)enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);enemy.shieldFlash=Math.max(0,enemy.shieldFlash-dt);enemy.muzzleFlash=Math.max(0,enemy.muzzleFlash-dt);enemy.recoil=Math.max(0,enemy.recoil-dt*.72);enemy.damageFx-=dt;enemy.empFx-=dt;
+  enemy.disabledTimer=Math.max(0,enemy.disabledTimer-dt);const disabled=enemy.disabledTimer>0,moveDt=dt*(disabled?.16:1);enemy.age+=moveDt;if(!disabled)enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);enemy.shieldFlash=Math.max(0,enemy.shieldFlash-dt);enemy.muzzleFlash=Math.max(0,enemy.muzzleFlash-dt);enemy.recoil=Math.max(0,enemy.recoil-dt*.72);enemy.damageFx-=dt;enemy.empFx-=dt;enemy.guardPulse=Math.max(0,(enemy.guardPulse||0)-dt);
   if(enemy.type==="boss"){
     enemy.y=Math.max(5.4,enemy.y-enemy.speed*moveDt);enemy.x=Math.sin(enemy.age*.42)*2.1;
     if(!disabled)enemy.pointDefenseTimer-=dt;
@@ -633,6 +652,9 @@ function updateEnemy(enemy,dt) {
     if(enemy.guardianOf&&!enemy.guardianOf.dead){const angle=enemy.age*.82+enemy.orbitOffset;enemy.x=enemy.guardianOf.x+Math.cos(angle)*4.25;enemy.y=enemy.guardianOf.y-1.1+Math.sin(angle)*1.7;}
     else{enemy.y-=enemy.speed*moveDt;enemy.x=enemy.baseX+Math.sin(enemy.age*2.2+enemy.phase)*1.1;}
     if(!disabled&&enemy.fireTimer<=0&&enemy.y<10){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.5)*difficultySettings().enemyFire;}
+  }else if(enemy.formationLeader&&!enemy.formationLeader.dead){
+    enemy.x=enemy.formationLeader.x+enemy.formationOffsetX+Math.sin(enemy.age*1.4+enemy.phase)*.3;enemy.y=enemy.formationLeader.y+enemy.formationOffsetY+Math.sin(enemy.age*1.1)*.18;
+    if(!disabled&&enemy.fireTimer<=0&&enemy.y<9.5){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.7)*difficultySettings().enemyFire;}
   }else{
     if(enemy.type==="wraith"){
       enemy.y-=enemy.speed*moveDt*(1+Math.sin(enemy.age*2.7+enemy.phase)*.12);
@@ -651,6 +673,7 @@ function updateEnemy(enemy,dt) {
   enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
   const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
   enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
+  if(enemy.guardAura){enemy.guardAura.position.set(enemy.x,enemy.y,.08);enemy.guardAura.rotation.z+=dt*.18;const pulse=1+Math.sin(enemy.age*2.4)*.018+enemy.guardPulse*.45;enemy.guardAura.scale.setScalar(pulse);enemy.guardAura.children[0].material.opacity=.16+enemy.guardPulse*.52;enemy.guardAura.children[1].material.opacity=.08+enemy.guardPulse*.28;}
   enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;});
   if(enemy.muzzle){const charging=enemy.fireTimer>0&&enemy.fireTimer<.34,muzzleEnergy=enemy.muzzleFlash>0?1:charging?1-enemy.fireTimer/.34:0;enemy.muzzle.visible=muzzleEnergy>0;enemy.muzzle.material.opacity=.25+muzzleEnergy*.72;enemy.muzzle.scale.setScalar(.7+muzzleEnergy*1.8);}
   if(disabled&&enemy.empFx<=0){enemy.empFx=.12+Math.random()*.12;createEffectPuff(enemy.x+(Math.random()-.5)*enemy.radius,enemy.y+(Math.random()-.5)*enemy.radius,{z:.62,color:0x76e7e1,scale:.16+enemy.radius*.08,life:.3,opacity:.7,driftX:(Math.random()-.5)*.2,driftY:.08,grow:1.5,additive:true});}
@@ -695,15 +718,13 @@ function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  game.tacticalEnergy=Math.min(game.maxTacticalEnergy,game.tacticalEnergy+(enemy.type==="boss"?20:enemy.type==="bulwark"?11:enemy.type==="lancer"?7:4));
-  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
+  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
 
 function damagePlayer(amount) {
-  amount*=difficultySettings().incomingDamage;
-  if(game.aegisTimer>0&&game.aegisHp>0){const absorbed=Math.min(game.aegisHp,amount);game.aegisHp-=absorbed;amount-=absorbed;game.shake=.14;audio.hit();if(game.aegisHp<=0){game.aegisTimer=0;showCombatFeed("AEGIS SCREEN // COLLAPSED","gold");}if(amount<=0)return;}
+  amount*=difficultySettings().incomingDamage*powerProfile().incoming;
   if(player.shield>0){const absorbed=Math.min(player.shield,amount);player.shield-=absorbed;amount-=absorbed;}
   player.health-=amount;player.lastHit=game.elapsed;player.invulnerable=1.45;game.shake=.45;game.flash=.65;game.combo=1;audio.hit();createExplosion(player.x,player.y,0xff6a3d,false);
   if(player.health<=0&&difficultySettings().revive>0&&!game.reviveUsed){
@@ -716,7 +737,7 @@ function damagePlayer(amount) {
 }
 
 function handleCollisions() {
-  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage+(bullet.focusTarget===enemy?1:0),"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
+  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage,"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
     for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){destroyEnemy(enemy);damagePlayer(enemy.type==="boss"?48:enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
@@ -725,24 +746,22 @@ function handleCollisions() {
 }
 
 function updateTactics(dt) {
-  game.tacticalEnergy=Math.min(game.maxTacticalEnergy,game.tacticalEnergy+dt*4.4);
-  const focusWas=game.focusTimer,aegisWas=game.aegisTimer;game.focusTimer=Math.max(0,game.focusTimer-dt);game.aegisTimer=Math.max(0,game.aegisTimer-dt);
-  if(game.focusTarget?.dead){game.focusTimer=0;game.focusTarget=null;}
-  if(focusWas>0&&game.focusTimer===0){game.focusTarget=null;showCombatFeed("FOCUS FIRE // WINDOW CLOSED","gold");}
-  if(aegisWas>0&&game.aegisTimer===0){game.aegisHp=0;showCombatFeed("AEGIS SCREEN // OFFLINE","gold");}
+  game.powerSwitchCooldown=Math.max(0,game.powerSwitchCooldown-dt);const profile=powerProfile(),heatRate=game.powerMode==="balanced"?-11:profile.heat;game.reactorHeat=THREE.MathUtils.clamp(game.reactorHeat+heatRate*dt,0,100);
+  if(game.powerMode==="shields"&&game.elapsed-player.lastHit>1.15){const shieldCap=game.difficulty==="story"?45:game.difficulty==="pilot"?34:24;player.shield=Math.min(shieldCap,player.shield+5.2*dt);}
+  if(game.reactorHeat>=100){game.powerMode="balanced";game.powerSwitchCooldown=3.5;game.reactorHeat=82;player.shield=Math.max(0,player.shield-8);game.flash=.5;game.shake=.28;showCombatFeed("REACTOR OVERHEAT // OUTPUT FORCED TO BALANCED","orange");audio.hit();}
 }
 
 function updatePlayer(dt) {
-  let dx=0,dy=0;const accelerating=game.keys.has("ArrowUp")||game.keys.has("KeyW"),braking=game.keys.has("ArrowDown")||game.keys.has("KeyS");if(game.keys.has("ArrowLeft")||game.keys.has("KeyA"))dx--;if(game.keys.has("ArrowRight")||game.keys.has("KeyD"))dx++;if(accelerating)dy++;if(braking)dy--;
+  let dx=0,dy=0;const profile=powerProfile(),accelerating=game.keys.has("ArrowUp")||game.keys.has("KeyW"),braking=game.keys.has("ArrowDown")||game.keys.has("KeyS");if(game.keys.has("ArrowLeft")||game.keys.has("KeyA"))dx--;if(game.keys.has("ArrowRight")||game.keys.has("KeyD"))dx++;if(accelerating)dy++;if(braking)dy--;
   const length=Math.hypot(dx,dy)||1;game.moveX=THREE.MathUtils.lerp(game.moveX,dx/length,.15);game.moveY=THREE.MathUtils.lerp(game.moveY,dy/length,.15);
-  player.x+=dx/length*player.speed*dt;player.y+=dy/length*player.speed*.68*dt;player.x=THREE.MathUtils.clamp(player.x,-8.1,8.1);player.y=THREE.MathUtils.clamp(player.y,-8.2,1.8);
-  let speedTarget=7.2+(player.y+7.2)*.35;if(accelerating)speedTarget+=2.4;if(braking)speedTarget-=2.8;speedTarget=THREE.MathUtils.clamp(speedTarget,4.2,11.6);game.forwardSpeed=THREE.MathUtils.lerp(game.forwardSpeed,speedTarget,Math.min(1,dt*2.6));
+  player.x+=dx/length*player.speed*profile.speed*dt;player.y+=dy/length*player.speed*.68*profile.speed*dt;player.x=THREE.MathUtils.clamp(player.x,-8.1,8.1);player.y=THREE.MathUtils.clamp(player.y,-8.2,1.8);
+  let speedTarget=(7.2+(player.y+7.2)*.35)*profile.speed;if(accelerating)speedTarget+=2.4*profile.speed;if(braking)speedTarget-=2.8;speedTarget=THREE.MathUtils.clamp(speedTarget,3.6,14.8);game.forwardSpeed=THREE.MathUtils.lerp(game.forwardSpeed,speedTarget,Math.min(1,dt*2.6));
   player.weaponFlash=Math.max(0,player.weaponFlash-dt);player.recoil=Math.max(0,player.recoil-dt*.9);
   if(player.ship){
     player.ship.position.x=THREE.MathUtils.lerp(player.ship.position.x,player.x,.22);player.ship.position.y=THREE.MathUtils.lerp(player.ship.position.y,player.y,.22)-player.recoil;player.ship.position.z=.4+Math.sin(game.elapsed*3.2)*.07;player.ship.rotation.z=Math.PI-game.moveX*.31;player.ship.rotation.x=game.moveY*.14;player.ship.visible=!(player.invulnerable>0&&Math.floor(player.invulnerable*14)%2);
-    player.thrusters.forEach((flame,index)=>{const flicker=Math.sin(game.elapsed*24+index*2.1)*.12+Math.random()*.08;const width=.82+flicker*.35;flame.scale.set(width,.62+game.forwardSpeed*.085+flicker,width);flame.material.opacity=.46+Math.min(.34,game.forwardSpeed*.024)+Math.random()*.06;});
+    player.thrusters.forEach((flame,index)=>{const flicker=Math.sin(game.elapsed*24+index*2.1)*.12+Math.random()*.08;const width=.82+flicker*.35;flame.scale.set(width,(.62+game.forwardSpeed*.085+flicker)*(game.powerMode==="engines"?1.45:1),width);flame.material.opacity=.46+Math.min(.34,game.forwardSpeed*.024)+Math.random()*.06;flame.material.color.setHex(game.powerMode==="engines"?0xffffff:0x8ffff6);});
     player.muzzles.forEach((muzzle,index)=>{muzzle.visible=player.weaponFlash>0;muzzle.material.opacity=Math.min(1,player.weaponFlash*13);muzzle.scale.setScalar(.8+player.weaponFlash*12+index*.08);});
-    if(player.aegisMesh){const active=game.aegisTimer>0&&game.aegisHp>0;player.aegisMesh.visible=active;if(active){player.aegisMesh.rotation.y+=dt*.75;player.aegisMesh.rotation.z-=dt*.45;const pulse=1+Math.sin(game.elapsed*7)*.025;player.aegisMesh.scale.set(pulse,pulse*1.08,pulse*.5);player.aegisMesh.material.opacity=.12+Math.sin(game.elapsed*9)*.035;}}
+    if(player.aegisMesh){const active=game.powerMode==="shields";player.aegisMesh.visible=active;if(active){player.aegisMesh.rotation.y+=dt*.75;player.aegisMesh.rotation.z-=dt*.45;const pulse=1+Math.sin(game.elapsed*7)*.025;player.aegisMesh.scale.set(pulse,pulse*1.08,pulse*.5);player.aegisMesh.material.opacity=.12+Math.sin(game.elapsed*9)*.035;}}
     if(player.health/player.maxHealth<.36&&game.elapsed>=player.smokeAt){player.smokeAt=game.elapsed+.11+Math.random()*.09;createEffectPuff(player.x+(Math.random()-.5)*.55,player.y-.1,{z:.45,color:Math.random()>.75?0xff7345:0x46535a,scale:.26,life:.72,opacity:.46,driftX:(Math.random()-.5)*.18,driftY:-.28,grow:1.5});}
   }
 }
@@ -785,19 +804,19 @@ function update(dt) {
   game.bullets=game.bullets.filter((b)=>{if(b.life<=0||b.y>13){combatLayer.remove(b.mesh);return false;}return true;});
   game.enemyBullets=game.enemyBullets.filter((b)=>{if(b.life<=0||b.y<-12){combatLayer.remove(b.mesh);return false;}return true;});
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
-  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);return false;}return true;});
+  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);return false;}return true;});
   if(flightGrid){flightGrid.position.y-=dt*game.forwardSpeed*.33;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
   game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
 }
 
 function updateHud() {
   const pct=Math.max(0,player.health/player.maxHealth*100);ui.health.textContent=`${Math.round(pct)}%${player.shield>0?` +${Math.round(player.shield)}`:""}`;ui.healthBar.style.width=`${pct}%`;ui.healthBar.style.background=pct<30?"#ff4d5f":"#76e7e1";
-  const energyPct=game.tacticalEnergy/game.maxTacticalEnergy*100;ui.energyValue.textContent=String(Math.floor(game.tacticalEnergy)).padStart(3,"0");ui.energyBar.style.width=`${energyPct}%`;
+  const heat=Math.round(game.reactorHeat),profile=powerProfile();ui.energyValue.textContent=`${profile.label} // ${heat}%`;ui.energyBar.style.width=`${heat}%`;ui.energyBar.style.background=heat>76?"#ff4d5f":game.powerMode==="weapons"?"#ff6a3d":game.powerMode==="shields"?"#76e7e1":game.powerMode==="engines"?"#e8bd68":"#71848b";
   ui.score.textContent=String(Math.floor(game.score)).padStart(6,"0");ui.combo.textContent=`COMBO x${Math.max(1,Math.floor(game.combo))}`;
   const missileText=`MISSILES ${String(player.missiles).padStart(2,"0")} / ${String(player.maxMissiles).padStart(2,"0")}`;ui.missileStatus.textContent=missileText;ui.missileButtonCount.textContent=String(player.missiles).padStart(2,"0");
-  const locked=player.target&&!player.target.dead,focused=locked&&game.focusTimer>0&&game.focusTarget===player.target;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} // ${player.target.role}`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
-  ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,disabled=player.target.disabledTimer>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100);ui.targetName.textContent=`${player.target.kind.toUpperCase()} // ${player.target.role}`;ui.targetHealth.textContent=`${focused?"FOCUS ":disabled?"EMP ":shielded?"SHIELD ":""}${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=focused?"#76e7e1":shielded?"#58d9ff":"#ff6a3d";}
-  ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,config=TACTICS[name],active=name==="focus"?game.focusTimer>0:name==="aegis"?game.aegisTimer>0:false;button.classList.toggle("active",active);button.disabled=game.mode!=="playing"||game.paused||(name==="cycle"?!game.enemies.some((enemy)=>!enemy.dead):(game.tacticalEnergy<config.cost||(name==="focus"&&!locked)));const value=button.querySelector("small");if(value)value.textContent=active?`${Math.ceil(name==="focus"?game.focusTimer:game.aegisTimer)}s`:name==="cycle"?"FREE":String(config.cost);});
+  const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} // ${player.target.role}`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
+  ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100),counter=counterLabel(player.target);ui.targetName.textContent=`${player.target.kind.toUpperCase()} // ${player.target.role}`;ui.targetHealth.textContent=`${counter} ${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=counter==="GUARDED"?"#e8bd68":shielded?"#58d9ff":"#ff6a3d";}
+  ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,active=name===game.powerMode;button.classList.toggle("active",active);button.disabled=game.mode!=="playing"||(name==="cycle"?!game.enemies.some((enemy)=>!enemy.dead):game.powerSwitchCooldown>0);const value=button.querySelector("small");if(value)value.textContent=name==="cycle"?"FREE":active?"ONLINE":name==="weapons"?"+DMG":name==="shields"?"REGEN":"+SPEED";});
   const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
   if(boss){const shielded=boss.shieldHp>0,bossPct=Math.max(0,(shielded?boss.shieldHp/boss.maxShield:boss.hp/boss.maxHp)*100);ui.wave.textContent=`WORLD-SHIP ${shielded?"AEGIS SHIELD":"CORE"} ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${Math.max(0,active-1)} DEFENSE UNIT${active-1===1?"":"S"} ACTIVE`;}
   else{const cleared=Math.max(0,Math.min(targetCount,game.spawned-active));ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length} // ${game.difficulty.toUpperCase()}`;ui.waveProgressBar.style.width=`${cleared/targetCount*100}%`;ui.enemyCountLabel.textContent=`${cleared} / ${targetCount} HOSTILES CLEARED`;}
@@ -813,7 +832,7 @@ function render() {
 
 function frame(now) {const dt=Math.min(.034,(now-game.lastTime)/1000);game.lastTime=now;update(dt);render();requestAnimationFrame(frame);}
 
-function togglePause(){if(game.mode!=="playing")return;game.paused=!game.paused;ui.pause.classList.toggle("hidden",!game.paused);ui.dialogue.classList.add("hidden");}
+function togglePause(){if(game.mode!=="playing")return;game.paused=!game.paused;if(game.paused)game.powerSwitchCooldown=0;ui.pause.classList.toggle("hidden",!game.paused);ui.dialogue.classList.add("hidden");updateHud();}
 
 function pointerToWorld(event) {
   const rect=canvas.getBoundingClientRect();const ndc=new THREE.Vector3((event.clientX-rect.left)/rect.width*2-1,-((event.clientY-rect.top)/rect.height)*2+1,.5);ndc.unproject(camera);
@@ -827,7 +846,7 @@ function openHowTo(){if(game.mode==="playing"&&!game.paused){togglePause();game.
 function closeHowTo(){ui.modal.classList.add("hidden");if(game.pausedByModal){game.pausedByModal=false;togglePause();}}
 
 window.addEventListener("resize",resize);
-window.addEventListener("keydown",(event)=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","KeyM","ShiftLeft","ShiftRight","KeyQ","KeyE","Digit1","Digit2","Digit3"].includes(event.code))event.preventDefault();game.keys.add(event.code);if(event.code==="KeyP")togglePause();if(!event.repeat&&["KeyM","ShiftLeft","ShiftRight"].includes(event.code))launchMissile();if(!event.repeat&&event.code==="KeyQ")cycleTarget(-1);if(!event.repeat&&event.code==="KeyE")cycleTarget(1);if(!event.repeat&&event.code==="Digit1")activateTactic("focus");if(!event.repeat&&event.code==="Digit2")activateTactic("aegis");if(!event.repeat&&event.code==="Digit3")activateTactic("emp");});
+window.addEventListener("keydown",(event)=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","KeyM","ShiftLeft","ShiftRight","KeyQ","KeyE","Digit1","Digit2","Digit3"].includes(event.code))event.preventDefault();game.keys.add(event.code);if(event.code==="KeyP")togglePause();if(!event.repeat&&["KeyM","ShiftLeft","ShiftRight"].includes(event.code))launchMissile();if(!event.repeat&&event.code==="KeyQ")cycleTarget(-1);if(!event.repeat&&event.code==="KeyE")cycleTarget(1);if(!event.repeat&&event.code==="Digit1")activateTactic("weapons");if(!event.repeat&&event.code==="Digit2")activateTactic("shields");if(!event.repeat&&event.code==="Digit3")activateTactic("engines");});
 window.addEventListener("keyup",(event)=>game.keys.delete(event.code));
 window.addEventListener("blur",()=>{if(game.mode==="playing"&&!game.paused)togglePause();});
 canvas.addEventListener("pointerdown",(event)=>{game.touch=event.pointerType==="touch"||event.pointerType==="pen";canvas.setPointerCapture(event.pointerId);moveTowardPointer(event);});
