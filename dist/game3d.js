@@ -42,21 +42,30 @@ const CAMPAIGN = [
 ];
 
 const DIFFICULTY = {
+  cadet: {
+    incomingDamage: .24, enemyHealth: .64, enemyFire: 1.72, waveScale: .5, activeCap: 3,
+    repairRate: 6, missileReload: 2.2, missileMax: 10, missileDamage: 29, revive: .78, shield: 55, artilleryCount: 3,
+    autoFire: true, aimAssist: true
+  },
   story: {
     incomingDamage: .45, enemyHealth: .75, enemyFire: 1.4, waveScale: .72, activeCap: 4,
-    repairRate: 3, missileReload: 3, missileMax: 8, missileDamage: 24, revive: .5, shield: 30, artilleryCount: 3
+    repairRate: 3, missileReload: 3, missileMax: 8, missileDamage: 24, revive: .5, shield: 30, artilleryCount: 3,
+    autoFire: false, aimAssist: false
   },
   pilot: {
     incomingDamage: .72, enemyHealth: .9, enemyFire: 1.18, waveScale: .88, activeCap: 5,
-    repairRate: 1.2, missileReload: 3.8, missileMax: 6, missileDamage: 21, revive: .35, shield: 15, artilleryCount: 3
+    repairRate: 1.2, missileReload: 3.8, missileMax: 6, missileDamage: 21, revive: .35, shield: 15, artilleryCount: 3,
+    autoFire: false, aimAssist: false
   },
   ace: {
     incomingDamage: 1, enemyHealth: 1, enemyFire: 1, waveScale: 1, activeCap: 7,
-    repairRate: 0, missileReload: 4.5, missileMax: 5, missileDamage: 18, revive: 0, shield: 0, artilleryCount: 5
+    repairRate: 0, missileReload: 4.5, missileMax: 5, missileDamage: 18, revive: 0, shield: 0, artilleryCount: 5,
+    autoFire: false, aimAssist: false
   }
 };
 
 const DIFFICULTY_COPY = {
+  cadet: "Auto-fire, aim assistance, strong repairs, extra missiles, and fewer enemies.",
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Balanced fleet pressure with limited recovery.",
   ace: "Full enemy damage, maximum waves, no rescue protocol."
@@ -139,7 +148,7 @@ function difficultySettings() { return DIFFICULTY[game.difficulty]; }
 function powerProfile() { return POWER_PROFILES[game.powerMode]||POWER_PROFILES.balanced; }
 function waveTarget() {
   if (game.act === 2) return 1;
-  return Math.max(5, Math.round(CAMPAIGN[game.act].count * difficultySettings().waveScale));
+  return Math.max(game.difficulty==="cadet"?4:5, Math.round(CAMPAIGN[game.act].count * difficultySettings().waveScale));
 }
 
 function setDifficulty(mode) {
@@ -486,11 +495,13 @@ function createLaser(color=0x76e7e1, enemy=false) {
 
 function shoot() {
   if(!player.ship)return;
-  const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile();
+  const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile(),assisted=difficultySettings().aimAssist;
   for(let i=0;i<count;i++){
     const x=player.x+(i-(count-1)/2)*spread;
     const mesh=createLaser(0x8ffff6,false);mesh.position.set(x,player.y+.48,.2);
-    game.bullets.push({mesh,x,y:player.y+.48,vx:(i-(count-1)/2)*.12,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12});
+    const assistedTarget=assisted?(player.target&&!player.target.dead?player.target:acquireTarget(x,player.y)):null;
+    const vx=assistedTarget?THREE.MathUtils.clamp((assistedTarget.x-x)*1.65,-4.2,4.2):(i-(count-1)/2)*.12;
+    game.bullets.push({mesh,x,y:player.y+.48,vx,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12,assistTarget:assistedTarget});
   }
   if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:profile.damage,life:1.8,radius:.12});}}
   player.cooldown=Math.max(.075,(.20-player.weaponLevel*.018)*profile.fire);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
@@ -804,7 +815,7 @@ function handleCollisions() {
 
 function updateTactics(dt) {
   game.powerSwitchCooldown=Math.max(0,game.powerSwitchCooldown-dt);const profile=powerProfile(),heatRate=game.powerMode==="balanced"?-11:profile.heat;game.reactorHeat=THREE.MathUtils.clamp(game.reactorHeat+heatRate*dt,0,100);
-  if(game.powerMode==="shields"&&game.elapsed-player.lastHit>1.15){const shieldCap=game.difficulty==="story"?45:game.difficulty==="pilot"?34:24;player.shield=Math.min(shieldCap,player.shield+5.2*dt);}
+  if(game.powerMode==="shields"&&game.elapsed-player.lastHit>1.15){const shieldCap=game.difficulty==="cadet"?70:game.difficulty==="story"?45:game.difficulty==="pilot"?34:24;player.shield=Math.min(shieldCap,player.shield+5.2*dt);}
   if(game.reactorHeat>=100){game.powerMode="balanced";game.powerSwitchCooldown=3.5;game.reactorHeat=82;player.shield=Math.max(0,player.shield-8);game.flash=.5;game.shake=.28;showCombatFeed("REACTOR OVERHEAT // OUTPUT FORCED TO BALANCED","orange");audio.hit();}
 }
 
@@ -853,8 +864,8 @@ function update(dt) {
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);updateTactics(dt);
   if(difficultySettings().repairRate>0&&game.elapsed-player.lastHit>4.5&&player.health<player.maxHealth)player.health=Math.min(player.maxHealth,player.health+difficultySettings().repairRate*dt);
   if(player.missiles<player.maxMissiles){player.missileReload+=dt;if(player.missileReload>=difficultySettings().missileReload){player.missiles+=1;player.missileReload=0;audio.pickup();}}else player.missileReload=0;
-  updatePlayer(dt);updateChaseCamera(dt);if((game.keys.has("Space")||game.touch)&&player.cooldown<=0)shoot();spawnWave(dt);
-  game.bullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);});
+  updatePlayer(dt);updateChaseCamera(dt);if((game.keys.has("Space")||game.touch||(difficultySettings().autoFire&&game.enemies.some((enemy)=>!enemy.dead)))&&player.cooldown<=0)shoot();spawnWave(dt);
+  game.bullets.forEach((b)=>{if(difficultySettings().aimAssist){if(!b.assistTarget||b.assistTarget.dead)b.assistTarget=acquireTarget(b.x,b.y);if(b.assistTarget){const desiredVx=THREE.MathUtils.clamp((b.assistTarget.x-b.x)*2.25,-4.8,4.8);b.vx=THREE.MathUtils.lerp(b.vx,desiredVx,Math.min(1,dt*6.5));}}b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.pickups.forEach((p)=>{p.y-=1.15*dt;p.phase+=dt*3;p.mesh.position.y=p.y;p.mesh.rotation.set(p.phase,p.phase*.7,p.phase*.45);});
   game.enemies.forEach((enemy)=>updateEnemy(enemy,dt));updateTargetLock();updateMissiles(dt);handleCollisions();
