@@ -45,7 +45,7 @@ const DIFFICULTY = {
   cadet: {
     incomingDamage: .24, enemyHealth: .64, enemyFire: 1.72, waveScale: .5, activeCap: 3,
     repairRate: 6, missileReload: 2.2, missileMax: 10, missileDamage: 29, revive: .78, shield: 55, artilleryCount: 3,
-    autoFire: true, aimAssist: true
+    autoFire: false, aimAssist: true
   },
   story: {
     incomingDamage: .45, enemyHealth: .75, enemyFire: 1.4, waveScale: .72, activeCap: 4,
@@ -65,7 +65,7 @@ const DIFFICULTY = {
 };
 
 const DIFFICULTY_COPY = {
-  cadet: "Auto-fire, aim assistance, strong repairs, extra missiles, and fewer enemies.",
+  cadet: "Aim assistance, strong repairs, extra missiles, and fewer enemies. You still fire.",
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Balanced fleet pressure with limited recovery.",
   ace: "Full enemy damage, maximum waves, no rescue protocol."
@@ -432,7 +432,7 @@ function launchAct() {
   ui.missileButton.classList.remove("hidden");
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=mission.act; ui.objective.textContent=mission.objective; ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
-  showDialogue(...mission.opening,3900); updateHud();
+  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -783,10 +783,21 @@ function createPickup(x,y) {
 
 function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.life=0;}
 
+function removeEnemyVisuals(enemy) {
+  combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));
+}
+
+function breachEnemy(enemy,damage) {
+  if(enemy.dead)return;enemy.dead=true;removeEnemyVisuals(enemy);createExplosion(enemy.x,enemy.y,0xff6a3d,false);
+  if(game.act<2&&enemy.type!=="warden")game.spawned=Math.max(0,game.spawned-1);
+  game.waveClearedAt=0;showCombatFeed(`${enemy.kind.toUpperCase()} BREACHED // NO KILL CREDIT`,"orange");
+  if(player.invulnerable<=0&&player.ship)damagePlayer(damage);
+}
+
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
   player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="bulwark"?24:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
-  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
+  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);removeEnemyVisuals(enemy);audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
@@ -808,7 +819,7 @@ function handleCollisions() {
   for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage,"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
-    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){destroyEnemy(enemy);damagePlayer(enemy.type==="boss"?48:enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
+    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){if(enemy.type==="boss"){damagePlayer(48);player.y=Math.max(-8.2,player.y-1.4);}else breachEnemy(enemy,enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
   }
   for(const pickup of game.pickups){if(!pickup.dead&&Math.hypot(pickup.x-player.x,pickup.y-player.y)<.8){pickup.dead=true;combatLayer.remove(pickup.mesh);player.health=Math.min(player.maxHealth,player.health+18);game.score+=250;audio.pickup();showCombatFeed("SALVAGE RECOVERED  +18 HULL","gold");}}
 }
@@ -864,7 +875,7 @@ function update(dt) {
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);updateTactics(dt);
   if(difficultySettings().repairRate>0&&game.elapsed-player.lastHit>4.5&&player.health<player.maxHealth)player.health=Math.min(player.maxHealth,player.health+difficultySettings().repairRate*dt);
   if(player.missiles<player.maxMissiles){player.missileReload+=dt;if(player.missileReload>=difficultySettings().missileReload){player.missiles+=1;player.missileReload=0;audio.pickup();}}else player.missileReload=0;
-  updatePlayer(dt);updateChaseCamera(dt);if((game.keys.has("Space")||game.touch||(difficultySettings().autoFire&&game.enemies.some((enemy)=>!enemy.dead)))&&player.cooldown<=0)shoot();spawnWave(dt);
+  updatePlayer(dt);updateChaseCamera(dt);if((game.keys.has("Space")||game.touch)&&player.cooldown<=0)shoot();spawnWave(dt);
   game.bullets.forEach((b)=>{if(difficultySettings().aimAssist){if(!b.assistTarget||b.assistTarget.dead)b.assistTarget=acquireTarget(b.x,b.y);if(b.assistTarget){const desiredVx=THREE.MathUtils.clamp((b.assistTarget.x-b.x)*2.25,-4.8,4.8);b.vx=THREE.MathUtils.lerp(b.vx,desiredVx,Math.min(1,dt*6.5));}}b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.pickups.forEach((p)=>{p.y-=1.15*dt;p.phase+=dt*3;p.mesh.position.y=p.y;p.mesh.rotation.set(p.phase,p.phase*.7,p.phase*.45);});
@@ -872,7 +883,7 @@ function update(dt) {
   game.bullets=game.bullets.filter((b)=>{if(b.life<=0||b.y>13){combatLayer.remove(b.mesh);return false;}return true;});
   game.enemyBullets=game.enemyBullets.filter((b)=>{if(b.life<=0||b.y<-12){combatLayer.remove(b.mesh);return false;}return true;});
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
-  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);return false;}return true;});
+  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){breachEnemy(enemy,enemy.type==="bulwark"?18:enemy.type==="lancer"?13:8);return false;}return true;});
   if(flightGrid){flightGrid.position.y-=dt*game.forwardSpeed*.33;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
   game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
 }
