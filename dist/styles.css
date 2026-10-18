@@ -170,6 +170,7 @@ button { color: inherit; font: inherit; }
 .coordinate { position: absolute; bottom: 7px; color: rgba(181,208,218,.36); font: 8px var(--display); letter-spacing: .16em; }
 .coordinate-left { left: 66px; }
 .coordinate-right { right: 66px; }
+.damage-vignette { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; background: radial-gradient(circle at center, transparent 38%, rgba(255,32,49,.12) 68%, rgba(255,20,36,.56) 100%); box-shadow: inset 0 0 90px rgba(255,20,36,.35); transition: opacity .08s linear; }
 
 .screen {
   position: absolute;
@@ -299,11 +300,25 @@ blockquote { margin: 25px 0 30px; padding-left: 18px; border-left: 1px solid var
 .missile-readout { display: flex; justify-content: space-between; margin-top: 9px; color: var(--gold); font: 600 8px var(--display); letter-spacing: .12em; }
 .missile-readout b { color: #6b7b81; font-weight: 500; }
 .missile-readout b.locked { color: var(--orange); text-shadow: 0 0 8px rgba(255,106,61,.5); }
+.target-readout { margin-top: 9px; opacity: 1; transition: opacity .2s; }
+.target-readout.hidden { opacity: 0; }
+.target-readout > div { display: flex; justify-content: space-between; color: var(--orange); font: 600 8px var(--display); letter-spacing: .13em; }
+.target-readout > div b { color: #d8e1df; font-weight: 500; }
+.target-readout > i { display: block; height: 2px; margin-top: 5px; overflow: hidden; background: rgba(255,106,61,.14); }
+.target-readout > i b { display: block; width: 100%; height: 100%; background: var(--orange); box-shadow: 0 0 7px rgba(255,106,61,.7); transition: width .14s linear; }
 .mission-chip { justify-self: center; min-width: 270px; padding: 10px 22px; text-align: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: rgba(5,9,14,.46); }
 .mission-chip span, .mission-chip small { display: block; color: var(--orange); font: 8px var(--display); letter-spacing: .2em; }
 .mission-chip strong { display: block; margin: 5px 0 4px; font: 600 11px var(--display); letter-spacing: .13em; }
 .mission-chip small { color: #66777e; }
+.wave-progress { height: 2px; margin: 8px 0 6px; overflow: hidden; background: rgba(255,255,255,.08); }
+.wave-progress i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--orange), var(--cyan)); box-shadow: 0 0 8px rgba(118,231,225,.45); transition: width .25s ease; }
 .score-block { text-align: right; }.combo { margin-top: 8px; color: var(--gold); font: 8px var(--display); letter-spacing: .15em; }
+
+.combat-feed { position: absolute; z-index: 9; left: 42px; bottom: 42px; display: grid; gap: 5px; pointer-events: none; }
+.combat-feed > div { padding: 7px 10px; color: var(--cyan); border-left: 1px solid currentColor; background: linear-gradient(90deg, rgba(5,13,18,.82), transparent); font: 600 8px var(--display); letter-spacing: .14em; opacity: 0; transform: translateX(-8px); transition: opacity .2s, transform .2s; }
+.combat-feed > div.active { opacity: 1; transform: translateX(0); }
+.combat-feed > div[data-tone="orange"] { color: var(--orange); }
+.combat-feed > div[data-tone="gold"] { color: var(--gold); }
 
 .dialogue-panel { position: absolute; z-index: 11; left: 50%; bottom: 50px; transform: translateX(-50%); width: min(680px, calc(100% - 80px)); display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 15px; padding: 12px 16px; border: 1px solid var(--line); background: rgba(5,10,16,.86); backdrop-filter: blur(12px); transition: opacity .25s, transform .25s; }
 .dialogue-panel.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, 8px); }
@@ -367,6 +382,8 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
   .mission-map { display: none; }
   .hud { grid-template-columns: 1fr 1fr; inset: 27px 28px auto; }
   .mission-chip { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); }
+  .target-readout { display: none; }
+  .combat-feed { left: 24px; bottom: 72px; }
   .choice-grid { width: 100%; grid-template-columns: 1fr; overflow-y: auto; }
   .choice-card { min-height: 145px; }
   .screen.choice-screen { justify-content: flex-start; overflow-y: auto; padding: 70px 28px 40px; }

@@ -75,7 +75,9 @@ const ui = {
   endKicker: $("#endKicker"), endTitle: $("#endTitle"), endBody: $("#endBody"), finalScore: $("#finalScore"), finalKills: $("#finalKills"), finalPath: $("#finalPath"),
   touchHint: $("#touchHint"), begin: $("#beginButton"), beginLabel: $("#beginButtonLabel"),
   missileStatus: $("#missileStatus"), lockStatus: $("#lockStatus"), missileButton: $("#missileButton"), missileButtonCount: $("#missileButtonCount"),
-  difficultyButtons: [...document.querySelectorAll("[data-difficulty]")], difficultyDescription: $("#difficultyDescription")
+  difficultyButtons: [...document.querySelectorAll("[data-difficulty]")], difficultyDescription: $("#difficultyDescription"),
+  targetReadout: $("#targetReadout"), targetName: $("#targetName"), targetHealth: $("#targetHealth"), targetHealthBar: $("#targetHealthBar"),
+  waveProgressBar: $("#waveProgressBar"), enemyCountLabel: $("#enemyCountLabel"), combatFeed: $("#combatFeed"), damageVignette: $("#damageVignette")
 };
 
 const scene = new THREE.Scene();
@@ -83,14 +85,14 @@ scene.background = new THREE.Color(0x02050a);
 scene.fog = new THREE.FogExp2(0x03070d, 0.018);
 
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
-camera.position.set(0, -10.5, 24);
+camera.position.set(0, -10.5, 23);
 camera.lookAt(0, 0, -2.5);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.32;
 
 const world = new THREE.Group();
 const combatLayer = new THREE.Group();
@@ -111,7 +113,7 @@ const player = {
 };
 
 const shipLibrary = {};
-const shipScales = { Interceptor:.48, Corvette:.28, Cruiser:.18, Wraith:.40, Lancer:.25, Bulwark:.15, Dreadnought:.20 };
+const shipScales = { Interceptor:.55, Corvette:.31, Cruiser:.20, Wraith:.46, Lancer:.29, Bulwark:.17, Dreadnought:.21 };
 let lockRing = null;
 let fleetLoadPromise = null;
 
@@ -155,8 +157,9 @@ class AudioDeck {
 const audio = new AudioDeck();
 
 function createEnvironment() {
-  scene.add(new THREE.HemisphereLight(0x8bc9dc, 0x09030a, 1.15));
-  const key = new THREE.DirectionalLight(0x91e6ff, 4.2); key.position.set(-8, -7, 16); scene.add(key);
+  scene.add(new THREE.HemisphereLight(0xa9ebff, 0x0b030a, 1.5));
+  const key = new THREE.DirectionalLight(0xa7efff, 5.4); key.position.set(-8, -7, 16); scene.add(key);
+  const cockpitGlow = new THREE.PointLight(0x55cfff, 105, 46, 1.8); cockpitGlow.position.set(10, -9, 13); scene.add(cockpitGlow);
   const warm = new THREE.PointLight(0xff4a16, 180, 75, 1.6); warm.position.set(-16, 13, -16); scene.add(warm);
 
   const starGeo = new THREE.BufferGeometry();
@@ -285,6 +288,13 @@ function showDialogue(initials,name,text,duration=3000) {
   ui.dialogue.classList.remove("hidden"); game.dialogueTimer=setTimeout(()=>ui.dialogue.classList.add("hidden"),duration);
 }
 
+function showCombatFeed(text,tone="cyan") {
+  const entry=document.createElement("div");entry.textContent=text;entry.dataset.tone=tone;ui.combatFeed.prepend(entry);
+  while(ui.combatFeed.children.length>3)ui.combatFeed.lastElementChild.remove();
+  requestAnimationFrame(()=>entry.classList.add("active"));
+  setTimeout(()=>{entry.classList.remove("active");setTimeout(()=>entry.remove(),220);},1800);
+}
+
 function showChoice() {
   const mission=CAMPAIGN[game.act]; game.mode="choice"; ui.hud.classList.add("hidden"); ui.dialogue.classList.add("hidden"); ui.missileButton.classList.add("hidden");
   ui.choiceChapter.textContent=`${mission.act} // TACTICAL DECISION`; ui.choiceTitle.textContent=mission.choice.title; ui.choicePrompt.textContent=mission.choice.prompt; ui.choiceGrid.innerHTML="";
@@ -381,7 +391,7 @@ function detonateMissile(missile) {
   if(missile.life<=0)return;missile.life=0;combatLayer.remove(missile.mesh);createExplosion(missile.x,missile.y,0xff8b35,false);audio.explode(false);game.shake=.26;
   for(const enemy of game.enemies){
     if(enemy.dead)continue;const distance=Math.hypot(enemy.x-missile.x,enemy.y-missile.y);if(distance>missile.splash+enemy.radius)continue;
-    const falloff=Math.max(.35,1-distance/(missile.splash+enemy.radius));enemy.hp-=Math.ceil(missile.damage*falloff);if(enemy.hp<=0)destroyEnemy(enemy);
+    const falloff=Math.max(.35,1-distance/(missile.splash+enemy.radius));enemy.hp-=Math.ceil(missile.damage*falloff);enemy.hitPulse=.12;if(enemy.hp<=0)destroyEnemy(enemy);
   }
 }
 
@@ -398,15 +408,15 @@ function updateMissiles(dt) {
 
 function spawnEnemy(type,x=-99,y=11.5) {
   const baseConfig={
-    wraith:{kind:"Wraith",scale:.40,hp:3,speed:3.65,worth:120,fire:2.25,radius:.62,attack:"single"},
-    lancer:{kind:"Lancer",scale:.25,hp:9,speed:2.15,worth:330,fire:1.65,radius:1.12,attack:"spread"},
-    bulwark:{kind:"Bulwark",scale:.15,hp:26,speed:.92,worth:950,fire:1.22,radius:1.92,attack:"artillery"},
-    boss:{kind:"Dreadnought",scale:.185,hp:300,speed:.45,worth:7000,fire:.54,radius:3.55,attack:"carrier"}
+    wraith:{kind:"Wraith",scale:.46,hp:3,speed:3.65,worth:120,fire:2.25,radius:.68,attack:"single"},
+    lancer:{kind:"Lancer",scale:.29,hp:9,speed:2.15,worth:330,fire:1.65,radius:1.2,attack:"spread"},
+    bulwark:{kind:"Bulwark",scale:.17,hp:26,speed:.92,worth:950,fire:1.22,radius:2.02,attack:"artillery"},
+    boss:{kind:"Dreadnought",scale:.21,hp:300,speed:.45,worth:7000,fire:.54,radius:3.75,attack:"carrier"}
   }[type];
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
-  const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,summoned:new Set()};
+  const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.kind,config.scale);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?-1.8:type==="bulwark"?-.8:-.2);enemy.ship.rotation.x=type==="boss"?.03:0;
+  enemy.ship=cloneShip(config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?-1.8:type==="bulwark"?-.8:-.2);enemy.ship.rotation.x=type==="boss"?.03:0;
   game.enemies.push(enemy);return enemy;
 }
 
@@ -423,7 +433,7 @@ function spawnWave(dt) {
 }
 
 function updateEnemy(enemy,dt) {
-  enemy.age+=dt;enemy.fireTimer-=dt;
+  enemy.age+=dt;enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);
   if(enemy.type==="boss"){
     enemy.y=Math.max(5.4,enemy.y-enemy.speed*dt);enemy.x=Math.sin(enemy.age*.42)*2.1;
     if(enemy.fireTimer<=0&&enemy.y<10){
@@ -448,6 +458,8 @@ function updateEnemy(enemy,dt) {
   const bank=enemy.type==="wraith"?.28:enemy.type==="lancer"?.12:enemy.type==="bulwark"?.025:.018;
   enemy.ship.rotation.z=Math.sin(enemy.age*(enemy.type==="wraith"?3.1:1.1)+enemy.phase)*bank;
   enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
+  const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
+  enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
 }
 
 function spawnEnemyBullet(x,y,vx,vy,radius=.12,color=0xff3a43,damage=6) {
@@ -486,6 +498,7 @@ function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
   createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");combatLayer.remove(enemy.ship);audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
+  showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
 
 function damagePlayer(amount) {
@@ -495,18 +508,19 @@ function damagePlayer(amount) {
   if(player.health<=0&&difficultySettings().revive>0&&!game.reviveUsed){
     game.reviveUsed=true;player.health=player.maxHealth*difficultySettings().revive;player.shield=20;player.invulnerable=3;
     game.enemyBullets.forEach((bullet)=>combatLayer.remove(bullet.mesh));game.enemyBullets=[];
+    showCombatFeed("RESCUE PROTOCOL // HULL RESTORED","gold");
     showDialogue("NS","COMMANDER NYRA SOL","Rescue protocol caught you. Hull restored—stay with me.",2800);return;
   }
   if(player.health<=0){player.health=0;audio.explode(true);createExplosion(player.x,player.y,0xff6a3d,true);if(player.ship){combatLayer.remove(player.ship);player.ship=null;}game.mode="dying";setTimeout(()=>endGame(false),700);}
 }
 
 function handleCollisions() {
-  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);enemy.hp-=bullet.damage;createExplosion(bullet.x,bullet.y,0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
+  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);enemy.hp-=bullet.damage;enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
     for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){destroyEnemy(enemy);damagePlayer(enemy.type==="boss"?48:enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
   }
-  for(const pickup of game.pickups){if(!pickup.dead&&Math.hypot(pickup.x-player.x,pickup.y-player.y)<.8){pickup.dead=true;combatLayer.remove(pickup.mesh);player.health=Math.min(player.maxHealth,player.health+18);game.score+=250;audio.pickup();}}
+  for(const pickup of game.pickups){if(!pickup.dead&&Math.hypot(pickup.x-player.x,pickup.y-player.y)<.8){pickup.dead=true;combatLayer.remove(pickup.mesh);player.health=Math.min(player.maxHealth,player.health+18);game.score+=250;audio.pickup();showCombatFeed("SALVAGE RECOVERED  +18 HULL","gold");}}
 }
 
 function updatePlayer(dt) {
@@ -552,13 +566,16 @@ function updateHud() {
   ui.score.textContent=String(Math.floor(game.score)).padStart(6,"0");ui.combo.textContent=`COMBO x${Math.max(1,Math.floor(game.combo))}`;
   const missileText=`MISSILES ${String(player.missiles).padStart(2,"0")} / ${String(player.maxMissiles).padStart(2,"0")}`;ui.missileStatus.textContent=missileText;ui.missileButtonCount.textContent=String(player.missiles).padStart(2,"0");
   const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} LOCK`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
-  const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead);if(boss)ui.wave.textContent=`WORLD-SHIP CORE ${Math.ceil(boss.hp/boss.maxHp*100)}%`;
+  ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const targetPct=Math.max(0,player.target.hp/player.target.maxHp*100);ui.targetName.textContent=player.target.kind.toUpperCase();ui.targetHealth.textContent=`${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;}
+  const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
+  if(boss){const bossPct=Math.max(0,boss.hp/boss.maxHp*100);ui.wave.textContent=`WORLD-SHIP CORE ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${active} ACTIVE SIGNATURE${active===1?"":"S"}`;}
+  else{const cleared=Math.max(0,Math.min(targetCount,game.spawned-active));ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length} // ${game.difficulty.toUpperCase()}`;ui.waveProgressBar.style.width=`${cleared/targetCount*100}%`;ui.enemyCountLabel.textContent=`${cleared} / ${targetCount} HOSTILES CLEARED`;}
 }
 
 function render() {
   const base=camera.position.clone();if(game.shake>0){camera.position.x+=(Math.random()-.5)*game.shake;camera.position.y+=(Math.random()-.5)*game.shake;}
   renderer.render(scene,camera);camera.position.copy(base);
-  canvas.style.filter=game.flash>0?`sepia(${game.flash}) saturate(${1+game.flash*2})`:"none";
+  canvas.style.filter=game.flash>0?`sepia(${game.flash}) saturate(${1+game.flash*2})`:"none";ui.damageVignette.style.opacity=String(Math.min(.9,game.flash*1.25));
 }
 
 function frame(now) {const dt=Math.min(.034,(now-game.lastTime)/1000);game.lastTime=now;update(dt);render();requestAnimationFrame(frame);}
