@@ -34,9 +34,9 @@ const CAMPAIGN = [
   },
   {
     act: "ACT III", title: "The Last Star", objective: "DESTROY THE WORLD-SHIP", count: 1,
-    briefing: "The Dominion’s cathedral-sized dreadnought eclipses the final sun. Cross its fighter screen and destroy the living core before Admiral Drae turns every surviving world to ash.",
+    briefing: "The Dominion’s cathedral-sized dreadnought eclipses the final sun. Break its Aegis shield, survive the orbiting defense wing, and destroy the living core before Admiral Drae turns every surviving world to ash.",
     quote: "“We were never fighting for one star. We were fighting for tomorrow.”",
-    opening: ["AD", "ADMIRAL DRAE", "Look at the difference between us, Voidbreaker. You are a spark striking a cathedral."],
+    opening: ["AD", "ADMIRAL DRAE", "My Aegis screen has buried fleets, Voidbreaker. Your spark will never reach the cathedral."],
     closing: ["NS", "COMMANDER NYRA SOL", "The world-ship is falling. Rhea… you did it. You gave us a sky."]
   }
 ];
@@ -421,7 +421,7 @@ function detonateMissile(missile) {
   if(missile.life<=0)return;missile.life=0;combatLayer.remove(missile.mesh);createExplosion(missile.x,missile.y,0xff8b35,false);audio.explode(false);game.shake=.26;
   for(const enemy of game.enemies){
     if(enemy.dead)continue;const distance=Math.hypot(enemy.x-missile.x,enemy.y-missile.y);if(distance>missile.splash+enemy.radius)continue;
-    const falloff=Math.max(.35,1-distance/(missile.splash+enemy.radius));enemy.hp-=Math.ceil(missile.damage*falloff);enemy.hitPulse=.12;if(enemy.hp<=0)destroyEnemy(enemy);
+    const falloff=Math.max(.35,1-distance/(missile.splash+enemy.radius));damageEnemy(enemy,Math.ceil(missile.damage*falloff),"missile");enemy.hitPulse=.12;if(enemy.hp<=0)destroyEnemy(enemy);
   }
 }
 
@@ -441,13 +441,60 @@ function spawnEnemy(type,x=-99,y=11.5) {
     wraith:{kind:"Wraith",scale:.46,hp:3,speed:3.65,worth:120,fire:2.25,radius:.68,attack:"single"},
     lancer:{kind:"Lancer",scale:.29,hp:9,speed:2.15,worth:330,fire:1.65,radius:1.2,attack:"spread"},
     bulwark:{kind:"Bulwark",scale:.17,hp:26,speed:.92,worth:950,fire:1.22,radius:2.02,attack:"artillery"},
+    warden:{kind:"Aegis Drone",model:"Wraith",scale:.38,hp:7,speed:2.4,worth:420,fire:1.45,radius:.82,attack:"single"},
     boss:{kind:"Dreadnought",scale:.21,hp:300,speed:.45,worth:7000,fire:.54,radius:3.75,attack:"carrier"}
   }[type];
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
-  const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,summoned:new Set()};
+  const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,shieldFlash:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;
+  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;
+  if(type==="boss")attachBossDefense(enemy);
   game.enemies.push(enemy);return enemy;
+}
+
+function attachBossDefense(enemy) {
+  enemy.maxShield=Math.max(48,Math.ceil(78*difficultySettings().enemyHealth));enemy.shieldHp=enemy.maxShield;enemy.pointDefenseTimer=2.6;enemy.emergencyShieldUsed=false;
+  const material=new THREE.MeshBasicMaterial({color:0x58d9ff,transparent:true,opacity:.2,wireframe:true,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
+  enemy.shieldMesh=new THREE.Mesh(new THREE.SphereGeometry(enemy.radius*1.12,24,14),material);enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.scale.set(1,.82,.52);enemy.shieldMesh.renderOrder=3;combatLayer.add(enemy.shieldMesh);
+  attachBossWeapons(enemy);
+  showCombatFeed("AEGIS DEFENSE GRID // ONLINE","orange");
+}
+
+function attachBossWeapons(enemy) {
+  enemy.weaponCycle=0;enemy.turrets=[];
+  const mounts=[[-2.15,-.72],[0,-2.22],[2.15,-.72]];
+  for(const [offsetX,offsetY] of mounts){
+    const group=new THREE.Group(),baseMaterial=new THREE.MeshStandardMaterial({color:0x252b31,metalness:.88,roughness:.3,emissive:0x2d0502,emissiveIntensity:.35});
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.28,12),baseMaterial);base.rotation.x=Math.PI/2;group.add(base);
+    const barrel=new THREE.Mesh(new THREE.BoxGeometry(.24,1.42,.24),new THREE.MeshStandardMaterial({color:0x58636a,metalness:.9,roughness:.22,emissive:0x521006,emissiveIntensity:.5}));barrel.position.y=-.66;barrel.position.z=.02;group.add(barrel);
+    const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshBasicMaterial({color:0xff8b35,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.y=-1.42;muzzle.visible=false;group.add(muzzle);
+    group.position.set(enemy.x+offsetX,enemy.y+offsetY,.92);group.renderOrder=4;combatLayer.add(group);enemy.turrets.push({group,barrel,muzzle,offsetX,offsetY,flash:0});
+  }
+}
+
+function fireBossWeapons(enemy) {
+  enemy.weaponCycle+=1;const lowHull=enemy.hp<enemy.maxHp*.45,fanVolley=enemy.weaponCycle%3===0;
+  if(fanVolley){
+    const count=lowHull?11:7;
+    for(let i=0;i<count;i++){const angle=-Math.PI*.82+(Math.PI*.64*i)/(count-1);spawnEnemyBullet(enemy.x,enemy.y-2.5,Math.sin(angle)*5.8,-Math.cos(angle)*5.8,.17);}
+    enemy.turrets.forEach((turret)=>turret.flash=.18);enemy.fireTimer=(lowHull?.48:.72)*difficultySettings().enemyFire;return;
+  }
+  const activeTurrets=lowHull?enemy.turrets:enemy.turrets.filter((_,index)=>index!==enemy.weaponCycle%3);
+  activeTurrets.forEach((turret)=>{const x=enemy.x+turret.offsetX,y=enemy.y+turret.offsetY,dx=player.x-x,dy=player.y-y,length=Math.hypot(dx,dy)||1;spawnEnemyBullet(x,y,dx/length*5.35,dy/length*5.35,.15,0xff8b35,6.5);turret.flash=.2;});
+  enemy.fireTimer=(lowHull?.42:.66)*difficultySettings().enemyFire;
+}
+
+function updateBossWeapons(enemy,dt) {
+  enemy.turrets.forEach((turret)=>{const x=enemy.x+turret.offsetX,y=enemy.y+turret.offsetY,dx=player.x-x,dy=player.y-y;turret.group.position.set(x,y,.92);turret.group.rotation.z=Math.atan2(dx,-dy);turret.flash=Math.max(0,turret.flash-dt);turret.muzzle.visible=turret.flash>0;const glow=turret.flash>0?2.8:.5;turret.barrel.material.emissiveIntensity=glow;turret.muzzle.scale.setScalar(1+turret.flash*5);});
+}
+
+function damageEnemy(enemy,amount,source="cannon") {
+  if(enemy.type==="boss"&&enemy.shieldHp>0){
+    const shieldDamage=amount*(source==="missile"?1.45:1);enemy.shieldHp=Math.max(0,enemy.shieldHp-shieldDamage);enemy.shieldFlash=.22;
+    if(enemy.shieldHp<=0){showCombatFeed("AEGIS SHIELD COLLAPSED","gold");showDialogue("NS","COMMANDER NYRA SOL","Shield is down. Hit the living core before Drae can rebuild it.",2600);audio.explode(false);}
+    return;
+  }
+  enemy.hp-=amount;
 }
 
 function spawnWave(dt) {
@@ -463,16 +510,22 @@ function spawnWave(dt) {
 }
 
 function updateEnemy(enemy,dt) {
-  enemy.age+=dt;enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);
+  enemy.age+=dt;enemy.fireTimer-=dt;enemy.hitPulse=Math.max(0,enemy.hitPulse-dt*.75);enemy.shieldFlash=Math.max(0,enemy.shieldFlash-dt);
   if(enemy.type==="boss"){
     enemy.y=Math.max(5.4,enemy.y-enemy.speed*dt);enemy.x=Math.sin(enemy.age*.42)*2.1;
-    if(enemy.fireTimer<=0&&enemy.y<10){
-      const count=enemy.hp<enemy.maxHp*.45?11:7;
-      for(let i=0;i<count;i++){const angle=-Math.PI*.82+(Math.PI*.64*i)/(count-1);spawnEnemyBullet(enemy.x,enemy.y-2.5,Math.sin(angle)*5.8,-Math.cos(angle)*5.8,.17);}
-      enemy.fireTimer=(enemy.hp<enemy.maxHp*.45?.38:.62)*difficultySettings().enemyFire;
+    enemy.pointDefenseTimer-=dt;
+    if(enemy.shieldHp>0&&enemy.pointDefenseTimer<=0){
+      const threat=game.missiles.find((missile)=>missile.life>0&&Math.hypot(missile.x-enemy.x,missile.y-enemy.y)<5.6);
+      if(threat){threat.life=0;combatLayer.remove(threat.mesh);createExplosion(threat.x,threat.y,0x58d9ff,false);showCombatFeed("POINT DEFENSE // MISSILE INTERCEPTED","orange");enemy.pointDefenseTimer=game.difficulty==="ace"?3.6:game.difficulty==="pilot"?4.3:5.1;audio.hit();}
     }
-    const mark=Math.floor(enemy.age);
-    if(enemy.age>6&&mark%6===0&&!enemy.summoned.has(mark)&&game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap){enemy.summoned.add(mark);spawnEnemy("wraith",enemy.x-3.4,enemy.y-1.5);if(game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap)spawnEnemy(mark%12===0?"lancer":"wraith",enemy.x+3.4,enemy.y-1.5);}
+    if(enemy.hp<enemy.maxHp*.48&&!enemy.emergencyShieldUsed){enemy.emergencyShieldUsed=true;enemy.shieldHp=Math.ceil(enemy.maxShield*.45);showCombatFeed("EMERGENCY AEGIS // RESTORED","orange");showDialogue("AD","ADMIRAL DRAE","You thought a cathedral had only one wall?",2400);}
+    if(enemy.fireTimer<=0&&enemy.y<10)fireBossWeapons(enemy);
+    const mark=Math.floor(enemy.age),defenseWaveCap=game.difficulty==="story"?2:game.difficulty==="pilot"?3:4;
+    if(enemy.age>6&&mark%8===0&&!enemy.summoned.has(mark)&&enemy.summoned.size<defenseWaveCap&&game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap){enemy.summoned.add(mark);const left=spawnEnemy("warden",enemy.x-3.4,enemy.y-1.5);left.guardianOf=enemy;left.orbitOffset=Math.PI;if(game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap){const right=spawnEnemy("warden",enemy.x+3.4,enemy.y-1.5);right.guardianOf=enemy;right.orbitOffset=0;}showCombatFeed("AEGIS DEFENSE WING DEPLOYED","orange");}
+  }else if(enemy.type==="warden"){
+    if(enemy.guardianOf&&!enemy.guardianOf.dead){const angle=enemy.age*.82+enemy.orbitOffset;enemy.x=enemy.guardianOf.x+Math.cos(angle)*4.25;enemy.y=enemy.guardianOf.y-1.1+Math.sin(angle)*1.7;}
+    else{enemy.y-=enemy.speed*dt;enemy.x=enemy.baseX+Math.sin(enemy.age*2.2+enemy.phase)*1.1;}
+    if(enemy.fireTimer<=0&&enemy.y<10){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.5)*difficultySettings().enemyFire;}
   }else{
     if(enemy.type==="wraith"){
       enemy.y-=enemy.speed*dt*(1+Math.sin(enemy.age*2.7+enemy.phase)*.12);
@@ -490,6 +543,8 @@ function updateEnemy(enemy,dt) {
   enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
   const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
   enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
+  if(enemy.shieldMesh){const active=enemy.shieldHp>0;enemy.shieldMesh.visible=active;enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.rotation.y+=dt*.35;enemy.shieldMesh.rotation.z-=dt*.18;const pulse=1+Math.sin(enemy.age*3.4)*.025+enemy.shieldFlash*.42;enemy.shieldMesh.scale.set(pulse,pulse*.82,pulse*.52);enemy.shieldMesh.material.opacity=.14+Math.sin(enemy.age*4.2)*.035+enemy.shieldFlash*.72;}
+  if(enemy.turrets)updateBossWeapons(enemy,dt);
 }
 
 function spawnEnemyBullet(x,y,vx,vy,radius=.12,color=0xff3a43,damage=6) {
@@ -526,7 +581,7 @@ function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");combatLayer.remove(enemy.ship);audio.explode(enemy.type==="boss");
+  createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");combatLayer.remove(enemy.ship);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
 }
@@ -545,7 +600,7 @@ function damagePlayer(amount) {
 }
 
 function handleCollisions() {
-  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);enemy.hp-=bullet.damage;enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
+  for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage,"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
     for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){destroyEnemy(enemy);damagePlayer(enemy.type==="boss"?48:enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
@@ -607,9 +662,9 @@ function updateHud() {
   ui.score.textContent=String(Math.floor(game.score)).padStart(6,"0");ui.combo.textContent=`COMBO x${Math.max(1,Math.floor(game.combo))}`;
   const missileText=`MISSILES ${String(player.missiles).padStart(2,"0")} / ${String(player.maxMissiles).padStart(2,"0")}`;ui.missileStatus.textContent=missileText;ui.missileButtonCount.textContent=String(player.missiles).padStart(2,"0");
   const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} LOCK`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
-  ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const targetPct=Math.max(0,player.target.hp/player.target.maxHp*100);ui.targetName.textContent=player.target.kind.toUpperCase();ui.targetHealth.textContent=`${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;}
+  ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100);ui.targetName.textContent=`${player.target.kind.toUpperCase()}${shielded?" // AEGIS":""}`;ui.targetHealth.textContent=`${shielded?"SHIELD ":""}${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=shielded?"#58d9ff":"#ff6a3d";}
   const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
-  if(boss){const bossPct=Math.max(0,boss.hp/boss.maxHp*100);ui.wave.textContent=`WORLD-SHIP CORE ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${active} ACTIVE SIGNATURE${active===1?"":"S"}`;}
+  if(boss){const shielded=boss.shieldHp>0,bossPct=Math.max(0,(shielded?boss.shieldHp/boss.maxShield:boss.hp/boss.maxHp)*100);ui.wave.textContent=`WORLD-SHIP ${shielded?"AEGIS SHIELD":"CORE"} ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${Math.max(0,active-1)} DEFENSE UNIT${active-1===1?"":"S"} ACTIVE`;}
   else{const cleared=Math.max(0,Math.min(targetCount,game.spawned-active));ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length} // ${game.difficulty.toUpperCase()}`;ui.waveProgressBar.style.width=`${cleared/targetCount*100}%`;ui.enemyCountLabel.textContent=`${cleared} / ${targetCount} HOSTILES CLEARED`;}
   const thrustPct=Math.round(THREE.MathUtils.clamp((game.forwardSpeed-4.2)/7.4*100,0,100)),thrustMode=game.forwardSpeed>9.4?"BOOST":game.forwardSpeed<5.8?"BRAKE":"CRUISE";ui.thrustLabel.textContent=`${thrustMode} // ${thrustPct}%`;
   const closeThreat=game.mode==="playing"&&game.enemies.some((enemy)=>!enemy.dead&&enemy.y<player.y+3.1&&enemy.y>player.y-.8);ui.proximityWarning.classList.toggle("hidden",!closeThreat);
