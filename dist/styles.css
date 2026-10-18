@@ -134,7 +134,7 @@ button { color: inherit; font: inherit; }
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: url("./assets/ships/voidbreaker-fleet-final.webp") center / cover no-repeat;
+  background: linear-gradient(135deg, rgba(87,215,232,.08), transparent 58%);
   opacity: .54;
   filter: saturate(.82) contrast(1.08) brightness(.62);
   mask-image: linear-gradient(90deg, transparent 5%, rgba(0,0,0,.18) 34%, #000 68%, #000 100%);
@@ -399,6 +399,135 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
 .tactical-controls button.active { color: var(--paper); border-color: var(--cyan); box-shadow: 0 0 16px rgba(118,231,225,.16), inset 0 0 16px rgba(118,231,225,.08); }
 .tactical-controls button:disabled { opacity: .32; cursor: not-allowed; transform: none; }
 .hidden { visibility: hidden; }
+
+/* BRICK UNIVERSE */
+:root {
+  --ink: #071018;
+  --panel: rgba(19, 31, 39, .94);
+  --panel-solid: #13212a;
+  --line: rgba(190, 220, 226, .34);
+  --line-bright: rgba(212, 239, 241, .72);
+  --cyan: #57d7e8;
+  --cyan-soft: rgba(87, 215, 232, .18);
+  --orange: #ff7047;
+  --gold: #ffd05c;
+}
+
+body {
+  background:
+    radial-gradient(circle at 16px 16px, rgba(109, 191, 208, .16) 0 5px, transparent 5.5px) 0 0 / 32px 32px,
+    linear-gradient(135deg, #0b151d, #05090e 65%);
+}
+
+.star-noise {
+  opacity: .45;
+  background-image:
+    radial-gradient(circle, rgba(215,248,255,.7) 0 2px, transparent 2.5px),
+    radial-gradient(circle, rgba(255,112,71,.56) 0 2px, transparent 2.5px);
+  background-position: 0 0, 24px 20px;
+  background-size: 52px 52px, 73px 73px;
+}
+
+.game-shell { padding: 0 20px; }
+.topbar, .footerbar {
+  padding-inline: 14px;
+  background: #17252e;
+  border: 4px solid #080d11;
+  box-shadow: inset 0 3px rgba(255,255,255,.08), inset 0 -4px rgba(0,0,0,.38);
+}
+.topbar { border-top: 0; }
+.footerbar { border-bottom: 0; }
+
+.brand-mark {
+  width: 32px;
+  height: 26px;
+  transform: none;
+  border: 3px solid #0c6c7c;
+  border-radius: 3px;
+  background: #24a9bf;
+  box-shadow: inset 0 3px rgba(255,255,255,.25), inset 0 -4px rgba(0,0,0,.25), 0 3px 0 #061b21;
+}
+.brand-mark::before, .brand-mark::after { display: none; }
+.brand-mark i { width: 9px; height: 9px; border-radius: 50%; background: #ff7047; box-shadow: inset 0 2px rgba(255,255,255,.28), 0 2px 0 #8a2412; }
+.signal-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 2px rgba(255,255,255,.3), 0 2px 0 #155962; }
+
+.game-stage {
+  border: 8px solid #25343c;
+  background:
+    linear-gradient(rgba(12,22,29,.1),rgba(4,8,12,.32)),
+    repeating-linear-gradient(0deg, transparent 0 47px, rgba(98,151,160,.07) 48px),
+    repeating-linear-gradient(90deg, transparent 0 47px, rgba(98,151,160,.07) 48px);
+  box-shadow: inset 0 0 0 3px #080d11, inset 0 0 80px rgba(0,0,0,.72), 0 0 0 3px #0b1116;
+}
+.key-art {
+  background:
+    radial-gradient(circle at 72% 30%, rgba(255,120,62,.34) 0 9%, transparent 9.5%),
+    linear-gradient(135deg, transparent 0 52%, rgba(87,215,232,.08) 52% 70%, transparent 70%),
+    repeating-linear-gradient(0deg, transparent 0 38px, rgba(180,220,226,.08) 39px 41px),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgba(180,220,226,.08) 39px 41px);
+  filter: none;
+  opacity: .8;
+}
+.game-stage::before {
+  background:
+    radial-gradient(circle at 12px 12px, rgba(126,174,183,.12) 0 4px, transparent 4.5px) 0 0 / 40px 40px,
+    repeating-linear-gradient(to bottom, transparent 0 4px, rgba(8,17,22,.1) 5px);
+}
+
+.icon-button, .ghost-button, .modal-close, .difficulty-picker button, .return-button, .resume-button, .missile-button, .tactical-controls button, .primary-button, .secondary-button {
+  border: 3px solid rgba(5,11,15,.78);
+  border-radius: 3px;
+  box-shadow: inset 0 3px rgba(255,255,255,.09), inset 0 -4px rgba(0,0,0,.34), 0 3px 0 rgba(0,0,0,.72);
+}
+.icon-button, .ghost-button, .modal-close, .return-button { background: #263741; }
+.primary-button, .resume-button { border-color: #1b7885; background: var(--cyan); box-shadow: inset 0 4px rgba(255,255,255,.32), inset 0 -5px rgba(0,0,0,.22), 0 4px 0 #104650; }
+.secondary-button, .missile-button { background: #813326; }
+.primary-button:hover, .secondary-button:hover, .return-button:hover, .resume-button:hover, .tactical-controls button:hover { transform: translateY(-1px); filter: brightness(1.12); }
+
+h1 { text-shadow: 0 5px 0 #15252d, 0 10px 0 rgba(0,0,0,.36); }
+h1 em { color: #ff7047; -webkit-text-stroke: 0; text-shadow: 0 5px 0 #7c2d20, 0 10px 0 rgba(0,0,0,.36); }
+.eyebrow > span { width: 32px; height: 7px; border-radius: 4px; box-shadow: inset 0 2px rgba(255,255,255,.2), 0 2px 0 #16525b; }
+
+.transmission-card, .dialogue-panel, .choice-card, .modal-card, .pause-label, .briefing-screen, .choice-screen, .end-screen {
+  border: 4px solid #283a44;
+  border-radius: 4px;
+  background-color: rgba(16,27,34,.94);
+  background-image: radial-gradient(circle at 10px 10px, rgba(171,214,221,.1) 0 4px, transparent 4.5px);
+  background-size: 28px 28px;
+  box-shadow: inset 0 0 0 2px #070c10, inset 0 4px rgba(255,255,255,.05), 0 7px 0 rgba(0,0,0,.45);
+}
+.portrait { clip-path: none; border: 3px solid #176b77; border-radius: 3px; background: #1c525d; box-shadow: inset 0 3px rgba(255,255,255,.14), 0 3px 0 #092b31; }
+.waveform i { width: 5px; border-radius: 2px; box-shadow: inset 0 2px rgba(255,255,255,.24); }
+
+.cockpit-frame { inset: 14px; }
+.corner { width: 58px; height: 58px; border-width: 5px !important; border-color: rgba(157,199,205,.6); }
+.flight-reticle { width: 74px; height: 74px; border: 4px solid rgba(87,215,232,.42); border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(7,16,24,.7), 0 4px 0 rgba(0,0,0,.4); }
+.flight-reticle i::before, .flight-reticle i::after { border-radius: 3px; border-width: 3px 0; }
+.flight-reticle i::after { border-width: 0 3px; }
+.proximity-warning { border: 4px solid #731e22; background: #9f2f35; box-shadow: inset 0 3px rgba(255,255,255,.16), 0 4px 0 #3e0b0d; }
+
+.hud-block, .mission-chip {
+  padding: 12px;
+  border: 3px solid #22343d;
+  border-radius: 3px;
+  background: rgba(19,33,41,.88);
+  box-shadow: inset 0 3px rgba(255,255,255,.06), inset 0 -4px rgba(0,0,0,.28), 0 4px 0 rgba(0,0,0,.45);
+}
+.mission-chip { border-left: 3px solid #22343d; border-right: 3px solid #22343d; }
+.meter, .tactical-readout > i, .target-readout > i, .wave-progress { height: 7px; border: 2px solid #080e12; background: #1f3038; }
+.meter i, .tactical-readout > i b, .target-readout > i b, .wave-progress i { box-shadow: inset 0 2px rgba(255,255,255,.28), inset 0 -2px rgba(0,0,0,.2); }
+.combat-feed > div { border: 3px solid currentColor; border-radius: 3px; background: #17272f; box-shadow: inset 0 2px rgba(255,255,255,.06), 0 3px 0 rgba(0,0,0,.55); }
+
+.mission-map { border: 4px solid #263b44; border-radius: 8px; background: radial-gradient(circle at 12px 12px, rgba(87,215,232,.12) 0 4px, transparent 4.5px) 0 0 / 36px 36px; box-shadow: inset 0 0 0 2px #080d11, 0 5px 0 rgba(0,0,0,.45); }
+.mission-map::before, .mission-map::after, .orbit { border-radius: 8px; }
+.map-star, .map-target { border-radius: 3px; }
+.choice-card:hover { transform: translateY(-2px); background-color: #1a3039; }
+.final-stats { border: 4px solid #263a43; background: #14232b; box-shadow: inset 0 3px rgba(255,255,255,.05), 0 5px 0 rgba(0,0,0,.42); }
+.final-stats > div { border-right: 3px solid #263a43; }
+kbd { min-width: 32px; min-height: 25px; border: 3px solid #0e5d68; border-radius: 3px; background: #197e8c; color: #efffff; box-shadow: inset 0 3px rgba(255,255,255,.2), 0 3px 0 #07343b; }
+.tactical-controls button { border-color: #173c45; background: #1d3038; }
+.tactical-controls button > b, .missile-button b { border-radius: 50%; box-shadow: inset 0 3px rgba(255,255,255,.3), 0 2px 0 rgba(0,0,0,.35); }
+.tactical-controls button.active { border-color: #57d7e8; background: #20515a; box-shadow: inset 0 3px rgba(255,255,255,.12), inset 0 -4px rgba(0,0,0,.24), 0 4px 0 #09272c; }
 
 @media (max-width: 900px) {
   .game-shell { padding: 0 12px; grid-template-rows: 56px 1fr 34px; }

@@ -133,7 +133,6 @@ const shipScales = { Interceptor:.40, Corvette:.31, Cruiser:.20, Wraith:.46, Lan
 let lockRing = null;
 let fleetLoadPromise = null;
 let flightGrid = null;
-let softParticleTexture = null;
 
 function difficultySettings() { return DIFFICULTY[game.difficulty]; }
 function powerProfile() { return POWER_PROFILES[game.powerMode]||POWER_PROFILES.balanced; }
@@ -183,26 +182,26 @@ function createEnvironment() {
 
   const starGeo = new THREE.BufferGeometry();
   const points = [];
-  for (let i = 0; i < 1600; i++) points.push((Math.random()-.5)*95, (Math.random()-.5)*95, -Math.random()*85-5);
+  for (let i = 0; i < 1100; i++) points.push((Math.random()-.5)*95, (Math.random()-.5)*95, -Math.random()*85-5);
   starGeo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xbdeeff, size:.075, transparent:true, opacity:.72, sizeAttenuation:true }));
-  stars.name = "Starfield"; world.add(stars);
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xd9f8ff, size:.12, transparent:true, opacity:.78, sizeAttenuation:true }));
+  stars.name = "BrickStarfield"; world.add(stars);
 
-  const dyingStar = new THREE.Mesh(new THREE.IcosahedronGeometry(5.2, 4), new THREE.MeshStandardMaterial({ color:0x5f0d03, emissive:0xff2f05, emissiveIntensity:5.5, roughness:.9 }));
+  const dyingStar = makeBrickOrb(5.2,[0xff4b1f,0xb51f16,0xffb13b]);
   dyingStar.position.set(-18, 15, -34); world.add(dyingStar);
   const haloCanvas=document.createElement("canvas");haloCanvas.width=256;haloCanvas.height=256;const haloCtx=haloCanvas.getContext("2d");
   const haloGradient=haloCtx.createRadialGradient(128,128,4,128,128,126);haloGradient.addColorStop(0,"rgba(255,174,95,.9)");haloGradient.addColorStop(.22,"rgba(255,74,18,.42)");haloGradient.addColorStop(1,"rgba(255,30,0,0)");haloCtx.fillStyle=haloGradient;haloCtx.fillRect(0,0,256,256);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(haloCanvas), color:0xff6025, transparent:true, opacity:.42, blending:THREE.AdditiveBlending, depthWrite:false }));
   halo.position.copy(dyingStar.position); halo.scale.set(18,18,1); world.add(halo);
 
-  const planet = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 5), new THREE.MeshStandardMaterial({ color:0x07121b, roughness:1, metalness:.1 }));
+  const planet = makeBrickOrb(8,[0x172834,0x0b151d,0x294554]);
   planet.position.set(19, -7, -40); planet.rotation.z = .3; world.add(planet);
 
   const dustGeo = new THREE.BufferGeometry();
   const dust = [];
   for (let i=0; i<260; i++) dust.push((Math.random()-.5)*42, (Math.random()-.5)*48, -5-Math.random()*35);
   dustGeo.setAttribute("position", new THREE.Float32BufferAttribute(dust,3));
-  world.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ color:0xff6338, size:.16, transparent:true, opacity:.22 })));
+  world.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ color:0xff7045, size:.21, transparent:true, opacity:.28 })));
 }
 
 const brickBoxGeometry = new THREE.BoxGeometry(1,1,1);
@@ -235,6 +234,15 @@ function finishBrickStuds(group,studBuckets) {
     positions.forEach(([x,y,z],index)=>{dummy.position.set(x,y,z);dummy.rotation.set(Math.PI/2,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();studs.setMatrixAt(index,dummy.matrix);});
     studs.instanceMatrix.needsUpdate=true;group.add(studs);
   });
+}
+
+function makeBrickOrb(radius,palette) {
+  const group=new THREE.Group(),studs=new Map(),rowHeight=Math.max(.72,radius/8.5),rows=Math.floor(radius/rowHeight);
+  for(let row=-rows;row<=rows;row++){
+    const y=row*rowHeight,half=Math.sqrt(Math.max(0,radius*radius-y*y)),width=Math.max(rowHeight,half*2),color=palette[(row+rows)%palette.length];
+    addBrick(group,studs,{x:0,y,z:Math.sqrt(Math.max(0,radius*radius-y*y))*.12,w:width,l:rowHeight*.9,h:rowHeight*.72,color,studs:[Math.max(1,Math.min(10,Math.round(width/rowHeight))),1]});
+  }
+  finishBrickStuds(group,studs);return group;
 }
 
 function makeFallbackShip(kind) {
@@ -300,22 +308,15 @@ function cloneShip(kind, scale=shipScales[kind]) {
   combatLayer.add(ship); return ship;
 }
 
-function getSoftParticleTexture() {
-  if(softParticleTexture)return softParticleTexture;
-  const surface=document.createElement("canvas");surface.width=96;surface.height=96;const context=surface.getContext("2d");
-  const gradient=context.createRadialGradient(48,48,0,48,48,47);gradient.addColorStop(0,"rgba(255,255,255,1)");gradient.addColorStop(.28,"rgba(255,255,255,.72)");gradient.addColorStop(1,"rgba(255,255,255,0)");
-  context.fillStyle=gradient;context.fillRect(0,0,96,96);softParticleTexture=new THREE.CanvasTexture(surface);return softParticleTexture;
-}
-
 function createEffectPuff(x,y,{z=.35,color=0x50606a,scale=.38,life=.72,opacity=.55,driftX=0,driftY=.18,grow=1.2,additive=false}={}) {
-  const material=new THREE.SpriteMaterial({map:getSoftParticleTexture(),color,transparent:true,opacity,depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending});
-  const sprite=new THREE.Sprite(material);sprite.position.set(x,y,z);sprite.scale.setScalar(scale);sprite.renderOrder=6;combatLayer.add(sprite);
-  game.effects.push({object:sprite,life,maxLife:life,baseScale:scale,baseOpacity:opacity,driftX,driftY,grow,spin:(Math.random()-.5)*1.8});
+  const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending});
+  const brick=new THREE.Mesh(brickBoxGeometry,material);brick.position.set(x,y,z);brick.rotation.set((Math.random()-.5)*.8,(Math.random()-.5)*.8,Math.random()*Math.PI);brick.scale.set(scale*1.35,scale*.72,scale*.72);brick.renderOrder=6;combatLayer.add(brick);
+  game.effects.push({object:brick,life,maxLife:life,baseScale:scale,baseOpacity:opacity,driftX,driftY,grow,spin:(Math.random()-.5)*2.8});
 }
 
 function createShockwave(x,y,color=0xff7048,big=false) {
   const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:big?.72:.46,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-  const ring=new THREE.Mesh(new THREE.RingGeometry(.7,.9,32),material);ring.position.set(x,y,.44);ring.scale.setScalar(.08);ring.renderOrder=5;combatLayer.add(ring);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.7,.9,8),material);ring.position.set(x,y,.44);ring.scale.setScalar(.08);ring.renderOrder=5;combatLayer.add(ring);
   game.effects.push({object:ring,life:big?.7:.32,maxLife:big?.7:.32,baseScale:big?5.8:1.7,baseOpacity:material.opacity,driftX:0,driftY:0,grow:0,shockwave:true});
 }
 
@@ -328,10 +329,10 @@ function attachPlayerThrusters(ship) {
   }
   for(const x of[-.56,.56]){
     const material=new THREE.MeshBasicMaterial({color:0xbaffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
-    const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.18,8,6),material);muzzle.position.set(x,-3.18,.08);muzzle.visible=false;muzzle.renderOrder=7;ship.add(muzzle);player.muzzles.push(muzzle);
+    const muzzle=new THREE.Mesh(new THREE.BoxGeometry(.28,.28,.28),material);muzzle.position.set(x,-3.18,.08);muzzle.visible=false;muzzle.renderOrder=7;ship.add(muzzle);player.muzzles.push(muzzle);
   }
   const aegisMaterial=new THREE.MeshBasicMaterial({color:0x76e7e1,transparent:true,opacity:.16,wireframe:true,blending:THREE.AdditiveBlending,depthWrite:false});
-  player.aegisMesh=new THREE.Mesh(new THREE.SphereGeometry(3.45,22,14),aegisMaterial);player.aegisMesh.scale.set(1,1.08,.5);player.aegisMesh.visible=false;player.aegisMesh.renderOrder=4;ship.add(player.aegisMesh);
+  player.aegisMesh=new THREE.Mesh(new THREE.IcosahedronGeometry(3.45,1),aegisMaterial);player.aegisMesh.scale.set(1,1.08,.5);player.aegisMesh.visible=false;player.aegisMesh.renderOrder=4;ship.add(player.aegisMesh);
 }
 
 function attachEnemySystems(enemy) {
@@ -349,16 +350,14 @@ function attachEnemySystems(enemy) {
   }
   if(enemy.type!=="boss"){
     const material=new THREE.MeshBasicMaterial({color:0xffb06b,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
-    enemy.muzzle=new THREE.Mesh(new THREE.SphereGeometry(profile.radius*1.45,8,6),material);enemy.muzzle.position.set(0,profile.muzzle,.12);enemy.muzzle.visible=false;enemy.muzzle.renderOrder=7;enemy.ship.add(enemy.muzzle);
+    enemy.muzzle=new THREE.Mesh(new THREE.BoxGeometry(profile.radius*2.2,profile.radius*2.2,profile.radius*2.2),material);enemy.muzzle.position.set(0,profile.muzzle,.12);enemy.muzzle.visible=false;enemy.muzzle.renderOrder=7;enemy.ship.add(enemy.muzzle);
   }
 }
 
 function createFlightGrid() {
-  const positions=[];
-  for(const x of[-8,-4,0,4,8])positions.push(x,-11,-.72,x,17,-.72);
-  for(let y=-10;y<=16;y+=2)positions.push(-9,y,-.72,9,y,-.72);
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
-  flightGrid=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x315861,transparent:true,opacity:.12,blending:THREE.AdditiveBlending,depthWrite:false}));
+  const markers=[];for(const x of[-8,-4,0,4,8])for(let y=-10;y<=16;y+=1)markers.push([x,y]);for(let y=-10;y<=16;y+=2)for(let x=-8;x<=8;x+=1)markers.push([x,y]);
+  flightGrid=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.22,.05),new THREE.MeshBasicMaterial({color:0x4f8993,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false}),markers.length);
+  const marker=new THREE.Object3D();markers.forEach(([x,y],index)=>{marker.position.set(x,y,-.72);marker.updateMatrix();flightGrid.setMatrixAt(index,marker.matrix);});flightGrid.instanceMatrix.needsUpdate=true;
   flightGrid.renderOrder=-2;combatLayer.add(flightGrid);
 }
 
@@ -386,7 +385,7 @@ function setFlightInterface(active) {
 function returnToTitle() {
   clearTimeout(game.dialogueTimer);game.mode="title";game.paused=false;game.pausedByModal=false;game.keys.clear();game.touch=false;game.forwardSpeed=7.2;game.flash=0;game.shake=0;
   clearCombat();hideScreens();ui.hud.classList.add("hidden");ui.dialogue.classList.add("hidden");ui.pause.classList.add("hidden");ui.modal.classList.add("hidden");ui.missileButton.classList.add("hidden");ui.touchHint.classList.add("hidden");setFlightInterface(false);
-  ui.keyArt.classList.remove("hidden");ui.title.classList.remove("hidden");ui.damageVignette.style.opacity="0";canvas.style.filter="none";ui.connection.textContent="DEEP SPACE RELAY // ONLINE";camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
+  ui.keyArt.classList.remove("hidden");ui.title.classList.remove("hidden");ui.damageVignette.style.opacity="0";canvas.style.filter="none";ui.connection.textContent="BRICK SPACE RELAY // ONLINE";camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
 }
 
 function showBriefing(actIndex) {
@@ -394,7 +393,7 @@ function showBriefing(actIndex) {
   const mission=CAMPAIGN[actIndex];
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
   ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing; ui.briefingQuote.textContent=mission.quote;
-  ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST STAR // CAPITAL SIGNATURE DETECTED":"3D TACTICAL RELAY // ONLINE";
+  ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST BRICK STAR // CAPITAL BUILD DETECTED":"BRICK TACTICAL RELAY // ONLINE";
 }
 
 function resetGame() {
@@ -475,9 +474,10 @@ function endGame(victory) {
 }
 
 function createLaser(color=0x76e7e1, enemy=false) {
-  const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92,blending:THREE.AdditiveBlending});
-  const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(enemy?.09:.055,enemy?.38:.55,3,7),material);
-  mesh.rotation.z=0; combatLayer.add(mesh); return mesh;
+  const group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92,blending:THREE.AdditiveBlending,depthWrite:false});
+  const core=new THREE.Mesh(brickBoxGeometry,material);core.scale.set(enemy?.18:.12,enemy?.74:.92,.14);group.add(core);
+  const stud=new THREE.Mesh(new THREE.CylinderGeometry(enemy?.1:.075,enemy?.1:.075,.14,8),material);stud.rotation.x=Math.PI/2;stud.position.y=(enemy?.38:.48);group.add(stud);
+  combatLayer.add(group);return group;
 }
 
 function shoot() {
@@ -524,18 +524,17 @@ function updateTargetLock() {
   player.target=player.target&&!player.target.dead&&player.target.y>player.y-.5?player.target:acquireTarget();
   if(!player.target){if(lockRing)lockRing.visible=false;return;}
   if(!lockRing){
-    lockRing=new THREE.Mesh(new THREE.RingGeometry(.56,.67,32),new THREE.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.76,side:THREE.DoubleSide,depthTest:false}));
+    lockRing=new THREE.Mesh(new THREE.RingGeometry(.56,.69,8),new THREE.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.76,side:THREE.DoubleSide,depthTest:false}));
     lockRing.renderOrder=9;combatLayer.add(lockRing);
   }
   const guarded=guardingBulwark(player.target);lockRing.visible=true;lockRing.material.color.setHex(guarded?0xe8bd68:0xff6a3d);lockRing.material.opacity=guarded?.95:.76;lockRing.position.set(player.target.x,player.target.y,.85);lockRing.scale.setScalar(Math.max(1,player.target.radius*1.05)*(guarded?1.12:1));lockRing.rotation.z-=guarded?.055:.035;
 }
 
 function createMissileMesh() {
-  const group=new THREE.Group();
-  const hull=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.48,4,8),new THREE.MeshStandardMaterial({color:0xd6dedc,metalness:.72,roughness:.28,emissive:0x311006,emissiveIntensity:.4}));group.add(hull);
-  const tip=new THREE.Mesh(new THREE.ConeGeometry(.11,.28,12),new THREE.MeshBasicMaterial({color:0xff6a3d}));tip.position.y=.52;group.add(tip);
-  const flame=new THREE.Mesh(new THREE.ConeGeometry(.13,.48,12),new THREE.MeshBasicMaterial({color:0x76e7e1,transparent:true,opacity:.8,blending:THREE.AdditiveBlending}));flame.rotation.z=Math.PI;flame.position.y=-.57;group.add(flame);
-  for(const side of[-1,1]){const fin=new THREE.Mesh(new THREE.BoxGeometry(.24,.22,.035),new THREE.MeshBasicMaterial({color:0x48555a}));fin.position.set(side*.13,-.22,0);group.add(fin);}
+  const group=new THREE.Group(),studs=new Map();
+  addBrick(group,studs,{w:.24,l:.72,h:.22,color:0xd6dedc,studs:[1,2]});addBrick(group,studs,{y:.48,w:.2,l:.25,h:.2,color:0xff6a3d,studs:[1,1]});
+  for(const side of[-1,1])addBrick(group,studs,{x:side*.18,y:-.18,w:.22,l:.28,h:.1,color:0x48555a,studs:[1,1]});finishBrickStuds(group,studs);
+  const flame=new THREE.Mesh(new THREE.BoxGeometry(.18,.42,.16),new THREE.MeshBasicMaterial({color:0x76e7e1,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));flame.position.y=-.58;group.add(flame);
   return group;
 }
 
@@ -583,7 +582,7 @@ function counterLabel(enemy) {
 
 function attachGuardAura(enemy) {
   const group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:0xe8bd68,transparent:true,opacity:.19,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
-  const outer=new THREE.Mesh(new THREE.RingGeometry(3.75,3.82,48),material),inner=new THREE.Mesh(new THREE.RingGeometry(3.1,3.14,48),material.clone());inner.material.opacity=.1;group.add(outer,inner);group.position.set(enemy.x,enemy.y,.08);group.renderOrder=2;combatLayer.add(group);enemy.guardAura=group;
+  const outer=new THREE.Mesh(new THREE.RingGeometry(3.72,3.88,12),material),inner=new THREE.Mesh(new THREE.RingGeometry(3.05,3.2,12),material.clone());inner.material.opacity=.1;group.add(outer,inner);group.position.set(enemy.x,enemy.y,.08);group.renderOrder=2;combatLayer.add(group);enemy.guardAura=group;
 }
 
 function spawnEnemy(type,x=-99,y=11.5) {
@@ -605,7 +604,7 @@ function spawnEnemy(type,x=-99,y=11.5) {
 function attachBossDefense(enemy) {
   enemy.maxShield=Math.max(48,Math.ceil(78*difficultySettings().enemyHealth));enemy.shieldHp=enemy.maxShield;enemy.pointDefenseTimer=2.6;enemy.emergencyShieldUsed=false;
   const material=new THREE.MeshBasicMaterial({color:0x58d9ff,transparent:true,opacity:.2,wireframe:true,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
-  enemy.shieldMesh=new THREE.Mesh(new THREE.SphereGeometry(enemy.radius*1.12,24,14),material);enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.scale.set(1,.82,.52);enemy.shieldMesh.renderOrder=3;combatLayer.add(enemy.shieldMesh);
+  enemy.shieldMesh=new THREE.Mesh(new THREE.IcosahedronGeometry(enemy.radius*1.12,1),material);enemy.shieldMesh.position.set(enemy.x,enemy.y,.56);enemy.shieldMesh.scale.set(1,.82,.52);enemy.shieldMesh.renderOrder=3;combatLayer.add(enemy.shieldMesh);
   attachBossWeapons(enemy);
   showCombatFeed("AEGIS DEFENSE GRID // ONLINE","orange");
 }
@@ -617,7 +616,7 @@ function attachBossWeapons(enemy) {
     const group=new THREE.Group(),baseMaterial=new THREE.MeshStandardMaterial({color:0x252b31,metalness:.88,roughness:.3,emissive:0x2d0502,emissiveIntensity:.35});
     const base=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.28,12),baseMaterial);base.rotation.x=Math.PI/2;group.add(base);
     const barrel=new THREE.Mesh(new THREE.BoxGeometry(.24,1.42,.24),new THREE.MeshStandardMaterial({color:0x58636a,metalness:.9,roughness:.22,emissive:0x521006,emissiveIntensity:.5}));barrel.position.y=-.66;barrel.position.z=.02;group.add(barrel);
-    const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshBasicMaterial({color:0xff8b35,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.y=-1.42;muzzle.visible=false;group.add(muzzle);
+    const muzzle=new THREE.Mesh(new THREE.BoxGeometry(.3,.3,.3),new THREE.MeshBasicMaterial({color:0xff8b35,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.y=-1.42;muzzle.visible=false;group.add(muzzle);
     group.position.set(enemy.x+offsetX,enemy.y+offsetY,.92);group.renderOrder=4;combatLayer.add(group);enemy.turrets.push({group,barrel,muzzle,offsetX,offsetY,flash:0});
   }
 }
@@ -737,14 +736,14 @@ function createExplosion(x,y,color=0xff5a2c,big=false) {
   const count=big?120:28,positions=new Float32Array(count*3),velocities=[];
   for(let i=0;i<count;i++){positions[i*3]=0;positions[i*3+1]=0;positions[i*3+2]=0;const a=Math.random()*Math.PI*2,s=(big?2.2:1.2)+Math.random()*(big?6:3);velocities.push(new THREE.Vector3(Math.cos(a)*s,Math.sin(a)*s,(Math.random()-.5)*s));}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
-  const points=new THREE.Points(geometry,new THREE.PointsMaterial({color,size:big?.24:.13,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+  const points=new THREE.Points(geometry,new THREE.PointsMaterial({color,size:big?.34:.2,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));
   points.position.set(x,y,0);combatLayer.add(points);game.particles.push({points,velocities,life:big?1.8:.8,maxLife:big?1.8:.8});
   createEffectPuff(x,y,{z:.45,color,scale:big?2.4:.5,life:big?.75:.22,opacity:big?.85:.7,driftY:0,grow:big?1.8:1.2,additive:true});
   if(big)createShockwave(x,y,color,true);
 }
 
 function createPickup(x,y) {
-  const mesh=new THREE.Mesh(new THREE.OctahedronGeometry(.24),new THREE.MeshBasicMaterial({color:0xe8bd68,wireframe:true}));mesh.position.set(x,y,.2);combatLayer.add(mesh);game.pickups.push({mesh,x,y,phase:0,dead:false});
+  const mesh=new THREE.Group(),studs=new Map();addBrick(mesh,studs,{w:.48,l:.48,h:.32,color:0xe8bd68,studs:[2,2]});addBrick(mesh,studs,{z:.28,w:.24,l:.24,h:.22,color:0xfff0a8,studs:[1,1]});finishBrickStuds(mesh,studs);mesh.position.set(x,y,.2);combatLayer.add(mesh);game.pickups.push({mesh,x,y,phase:0,dead:false});
 }
 
 function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.life=0;}
@@ -811,7 +810,7 @@ function updateParticles(dt) {
 }
 
 function updateEffects(dt) {
-  game.effects.forEach((effect)=>{effect.life-=dt;const progress=1-Math.max(0,effect.life/effect.maxLife);if(effect.shockwave){const scale=effect.baseScale*Math.sin(Math.min(1,progress)*Math.PI*.5);effect.object.scale.setScalar(Math.max(.08,scale));effect.object.material.opacity=effect.baseOpacity*(1-progress);}else{effect.object.position.x+=effect.driftX*dt;effect.object.position.y+=effect.driftY*dt;effect.object.material.rotation+=effect.spin*dt;effect.object.material.opacity=effect.baseOpacity*Math.pow(1-progress,1.25);const scale=effect.baseScale*(1+effect.grow*progress);effect.object.scale.setScalar(scale);}});
+  game.effects.forEach((effect)=>{effect.life-=dt;const progress=1-Math.max(0,effect.life/effect.maxLife);if(effect.shockwave){const scale=effect.baseScale*Math.sin(Math.min(1,progress)*Math.PI*.5);effect.object.scale.setScalar(Math.max(.08,scale));effect.object.material.opacity=effect.baseOpacity*(1-progress);}else{effect.object.position.x+=effect.driftX*dt;effect.object.position.y+=effect.driftY*dt;effect.object.rotation.z+=effect.spin*dt;effect.object.material.opacity=effect.baseOpacity*Math.pow(1-progress,1.25);const scale=effect.baseScale*(1+effect.grow*progress);effect.object.scale.set(scale*1.35,scale*.72,scale*.72);}});
   game.effects=game.effects.filter((effect)=>{if(effect.life>0)return true;combatLayer.remove(effect.object);effect.object.geometry?.dispose();effect.object.material.dispose();return false;});
 }
 
@@ -823,7 +822,7 @@ function checkWaveClear() {
 
 function update(dt) {
   game.elapsed+=dt;world.rotation.z+=dt*.0008;
-  const tunnelSpeed=game.mode==="playing"?game.forwardSpeed:1.8;const starfield=world.getObjectByName("Starfield");if(starfield){starfield.rotation.z-=dt*.002;const attr=starfield.geometry.attributes.position;for(let i=2;i<attr.array.length;i+=3){attr.array[i]+=dt*tunnelSpeed;if(attr.array[i]>18)attr.array[i]=-88;}attr.needsUpdate=true;}
+  const tunnelSpeed=game.mode==="playing"?game.forwardSpeed:1.8;const starfield=world.getObjectByName("BrickStarfield");if(starfield){starfield.rotation.z-=dt*.002;const attr=starfield.geometry.attributes.position;for(let i=2;i<attr.array.length;i+=3){attr.array[i]+=dt*tunnelSpeed;if(attr.array[i]>18)attr.array[i]=-88;}attr.needsUpdate=true;}
   updateParticles(dt);updateEffects(dt);
   if(game.mode!=="playing"||game.paused)return;
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);updateTactics(dt);
