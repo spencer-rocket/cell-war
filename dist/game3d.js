@@ -82,11 +82,11 @@ const ui = {
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02050a);
-scene.fog = new THREE.FogExp2(0x03070d, 0.018);
+scene.fog = new THREE.FogExp2(0x03070d, 0.015);
 
-const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
-camera.position.set(0, -10.5, 23);
-camera.lookAt(0, 0, -2.5);
+const camera = new THREE.PerspectiveCamera(53, 1, 0.1, 180);
+camera.position.set(0, 4.6, 22);
+camera.lookAt(0, -.4, -5);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -96,6 +96,7 @@ renderer.toneMappingExposure = 1.32;
 
 const world = new THREE.Group();
 const combatLayer = new THREE.Group();
+combatLayer.rotation.x = -Math.PI * .34;
 scene.add(world, combatLayer);
 
 const game = {
@@ -116,6 +117,7 @@ const shipLibrary = {};
 const shipScales = { Interceptor:.55, Corvette:.31, Cruiser:.20, Wraith:.46, Lancer:.29, Bulwark:.17, Dreadnought:.21 };
 let lockRing = null;
 let fleetLoadPromise = null;
+let flightGrid = null;
 
 function difficultySettings() { return DIFFICULTY[game.difficulty]; }
 function waveTarget() {
@@ -236,10 +238,19 @@ function cloneShip(kind, scale=shipScales[kind]) {
   combatLayer.add(ship); return ship;
 }
 
+function createFlightGrid() {
+  const positions=[];
+  for(const x of[-8,-4,0,4,8])positions.push(x,-11,-.72,x,17,-.72);
+  for(let y=-10;y<=16;y+=2)positions.push(-9,y,-.72,9,y,-.72);
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  flightGrid=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x315861,transparent:true,opacity:.12,blending:THREE.AdditiveBlending,depthWrite:false}));
+  flightGrid.renderOrder=-2;combatLayer.add(flightGrid);
+}
+
 function clearCombat() {
   while (combatLayer.children.length) combatLayer.remove(combatLayer.children[0]);
   game.bullets=[]; game.missiles=[]; game.enemies=[]; game.enemyBullets=[]; game.particles=[]; game.pickups=[]; player.ship=null; player.target=null;
-  if(lockRing){combatLayer.remove(lockRing);lockRing=null;}
+  if(lockRing){combatLayer.remove(lockRing);lockRing=null;}flightGrid=null;
 }
 
 function resize() {
@@ -270,6 +281,7 @@ function resetGame() {
 
 function launchAct() {
   clearCombat();
+  createFlightGrid();
   const mission=CAMPAIGN[game.act];
   game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
@@ -335,7 +347,7 @@ function endGame(victory) {
 function createLaser(color=0x76e7e1, enemy=false) {
   const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92,blending:THREE.AdditiveBlending});
   const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(enemy?.09:.055,enemy?.38:.55,3,7),material);
-  mesh.rotation.z=Math.PI/2; combatLayer.add(mesh); return mesh;
+  mesh.rotation.z=0; combatLayer.add(mesh); return mesh;
 }
 
 function shoot() {
@@ -416,7 +428,7 @@ function spawnEnemy(type,x=-99,y=11.5) {
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
   const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?-1.8:type==="bulwark"?-.8:-.2);enemy.ship.rotation.x=type==="boss"?.03:0;
+  enemy.ship=cloneShip(config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;
   game.enemies.push(enemy);return enemy;
 }
 
@@ -454,7 +466,7 @@ function updateEnemy(enemy,dt) {
     }
     if(enemy.fireTimer<=0&&enemy.y<9.5){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.7)*difficultySettings().enemyFire;}
   }
-  enemy.ship.position.set(enemy.x,enemy.y,enemy.type==="boss"?-1.8:enemy.type==="bulwark"?-.8:-.2);
+  enemy.ship.position.set(enemy.x,enemy.y,enemy.type==="boss"?.52:enemy.type==="bulwark"?.38:.3);
   const bank=enemy.type==="wraith"?.28:enemy.type==="lancer"?.12:enemy.type==="bulwark"?.025:.018;
   enemy.ship.rotation.z=Math.sin(enemy.age*(enemy.type==="wraith"?3.1:1.1)+enemy.phase)*bank;
   enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
@@ -543,7 +555,7 @@ function checkWaveClear() {
 
 function update(dt) {
   game.elapsed+=dt;world.rotation.z+=dt*.0008;
-  const starfield=world.getObjectByName("Starfield");if(starfield)starfield.rotation.z-=dt*.002;
+  const starfield=world.getObjectByName("Starfield");if(starfield){starfield.rotation.z-=dt*.002;const attr=starfield.geometry.attributes.position;for(let i=2;i<attr.array.length;i+=3){attr.array[i]+=dt*7.2;if(attr.array[i]>18)attr.array[i]=-88;}attr.needsUpdate=true;}
   updateParticles(dt);
   if(game.mode!=="playing"||game.paused)return;
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);
@@ -551,13 +563,14 @@ function update(dt) {
   if(player.missiles<player.maxMissiles){player.missileReload+=dt;if(player.missileReload>=difficultySettings().missileReload){player.missiles+=1;player.missileReload=0;audio.pickup();}}else player.missileReload=0;
   updatePlayer(dt);if((game.keys.has("Space")||game.touch)&&player.cooldown<=0)shoot();spawnWave(dt);
   game.bullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);});
-  game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(b.vy,b.vx);});
+  game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.pickups.forEach((p)=>{p.y-=1.15*dt;p.phase+=dt*3;p.mesh.position.y=p.y;p.mesh.rotation.set(p.phase,p.phase*.7,p.phase*.45);});
   game.enemies.forEach((enemy)=>updateEnemy(enemy,dt));updateTargetLock();updateMissiles(dt);handleCollisions();
   game.bullets=game.bullets.filter((b)=>{if(b.life<=0||b.y>13){combatLayer.remove(b.mesh);return false;}return true;});
   game.enemyBullets=game.enemyBullets.filter((b)=>{if(b.life<=0||b.y<-12){combatLayer.remove(b.mesh);return false;}return true;});
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
   game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){combatLayer.remove(enemy.ship);return false;}return true;});
+  if(flightGrid){flightGrid.position.y-=dt*2.4;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
   game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
 }
 
@@ -584,7 +597,8 @@ function togglePause(){if(game.mode!=="playing")return;game.paused=!game.paused;
 
 function pointerToWorld(event) {
   const rect=canvas.getBoundingClientRect();const ndc=new THREE.Vector3((event.clientX-rect.left)/rect.width*2-1,-((event.clientY-rect.top)/rect.height)*2+1,.5);ndc.unproject(camera);
-  const dir=ndc.sub(camera.position).normalize(),distance=-camera.position.z/dir.z;return camera.position.clone().add(dir.multiplyScalar(distance));
+  const dir=ndc.sub(camera.position).normalize(),ray=new THREE.Ray(camera.position.clone(),dir),normal=new THREE.Vector3(0,0,1).applyQuaternion(combatLayer.quaternion),plane=new THREE.Plane().setFromNormalAndCoplanarPoint(normal,combatLayer.position),point=new THREE.Vector3();
+  combatLayer.updateWorldMatrix(true,false);if(!ray.intersectPlane(plane,point))return new THREE.Vector3(player.x,player.y,0);return combatLayer.worldToLocal(point);
 }
 
 function moveTowardPointer(event){if(game.mode!=="playing"||game.paused)return;const point=pointerToWorld(event);player.x=THREE.MathUtils.clamp(point.x,-8.1,8.1);player.y=THREE.MathUtils.clamp(point.y,-8.2,4.2);}
