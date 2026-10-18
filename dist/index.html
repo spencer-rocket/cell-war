@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05080d" />
+    <meta
+      name="description"
+      content="Voidbreaker: The Last Star — a cinematic, story-driven space combat game."
+    />
+    <title>Voidbreaker: The Last Star</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="star-noise" aria-hidden="true"></div>
+
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Voidbreaker home">
+          <span class="brand-mark" aria-hidden="true"><i></i></span>
+          <span>VOIDBREAKER</span>
+        </a>
+        <div class="topbar-center" aria-label="Game status">
+          <span class="signal-dot"></span>
+          <span id="connectionLabel">DEEP SPACE RELAY // ONLINE</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-button" id="soundButton" type="button" aria-label="Toggle sound" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a4.5 4.5 0 0 0-1.5-3.35v6.7A4.5 4.5 0 0 0 16.5 12Z"/><path class="sound-wave" d="M18.4 6.2a8 8 0 0 1 0 11.6"/></svg>
+          </button>
+          <button class="ghost-button" id="howToButton" type="button">HOW TO PLAY</button>
+        </div>
+      </header>
+
+      <section class="game-stage" aria-label="Voidbreaker game">
+        <canvas id="gameCanvas" aria-label="Space combat playfield"></canvas>
+
+        <div class="cockpit-frame" aria-hidden="true">
+          <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+          <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+          <span class="coordinate coordinate-left">09° 41' 22.8” N</span>
+          <span class="coordinate coordinate-right">SECTOR KEPLER-186</span>
+        </div>
+
+        <div class="hud hidden" id="hud">
+          <div class="hud-block health-block">
+            <div class="hud-label"><span>HULL INTEGRITY</span><b id="healthValue">100%</b></div>
+            <div class="meter"><i id="healthBar"></i></div>
+          </div>
+          <div class="mission-chip">
+            <span id="actLabel">ACT I</span>
+            <strong id="objectiveLabel">BREAK THE BLOCKADE</strong>
+            <small id="waveLabel">WAVE 1 / 3</small>
+          </div>
+          <div class="hud-block score-block">
+            <div class="hud-label"><span>SCORE</span><b id="scoreValue">000000</b></div>
+            <div class="combo" id="comboLabel">COMBO x1</div>
+          </div>
+        </div>
+
+        <section class="screen title-screen" id="titleScreen">
+          <div class="eyebrow"><span></span> A CINEMATIC SPACE COMBAT EXPERIENCE</div>
+          <h1>THE LAST STAR<br /><em>IS DYING.</em></h1>
+          <p class="lede">
+            The Helion Dominion has swallowed every sun but one. You are Captain Rhea Voss—last pilot of the
+            outlawed Voidbreakers, carrying a weapon that can end the war… or the galaxy.
+          </p>
+          <div class="title-actions">
+            <button class="primary-button" id="beginButton" type="button">
+              <span>BEGIN THE LAST FLIGHT</span><i aria-hidden="true">→</i>
+            </button>
+            <span class="save-note">Progress saves automatically</span>
+          </div>
+          <div class="transmission-card">
+            <div class="portrait commander-portrait" aria-hidden="true"><span>NY</span></div>
+            <div>
+              <span class="card-kicker">INCOMING TRANSMISSION // COMMANDER NYRA SOL</span>
+              <p>“If you can hear this, the Dominion found us. Rhea… get to the last star before they do.”</p>
+            </div>
+            <div class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </section>
+
+        <section class="screen briefing-screen hidden" id="briefingScreen" aria-live="polite">
+          <div class="briefing-grid">
+            <div class="briefing-copy">
+              <span class="chapter-number" id="briefingChapter">PROLOGUE // 01</span>
+              <h2 id="briefingTitle">Ashes of Orion</h2>
+              <p id="briefingBody">
+                The refugee fleet is trapped beyond the Khepri Gate. Punch through the Dominion blockade and
+                open a path before their carriers arrive.
+              </p>
+              <blockquote id="briefingQuote">“One ship. One impossible route. That has always been enough.”</blockquote>
+              <button class="primary-button" id="launchButton" type="button">
+                <span>LAUNCH MISSION</span><i aria-hidden="true">→</i>
+              </button>
+            </div>
+            <div class="mission-map" aria-hidden="true">
+              <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+              <span class="map-star"></span><span class="map-target"></span>
+              <div class="route-line"><i></i></div>
+              <div class="map-label label-origin">NOMAD FLEET</div>
+              <div class="map-label label-target">KHEPRI GATE</div>
+              <div class="map-data">DISTANCE 18.4 AU<br/>HOSTILES: SEVERE</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dialogue-panel hidden" id="dialoguePanel" aria-live="polite">
+          <div class="portrait" id="speakerPortrait" aria-hidden="true"><span id="speakerInitials">NS</span></div>
+          <div class="dialogue-copy">
+            <span id="speakerName">COMMANDER NYRA SOL</span>
+            <p id="dialogueText"></p>
+          </div>
+        </section>
+
+        <section class="screen choice-screen hidden" id="choiceScreen" aria-live="polite">
+          <span class="chapter-number" id="choiceChapter">TACTICAL DECISION</span>
+          <h2 id="choiceTitle">The fleet is calling.</h2>
+          <p id="choicePrompt">There is only time for one course.</p>
+          <div class="choice-grid" id="choiceGrid"></div>
+        </section>
+
+        <section class="screen end-screen hidden" id="endScreen" aria-live="polite">
+          <span class="eyebrow"><span></span><b id="endKicker">MISSION COMPLETE</b></span>
+          <h2 id="endTitle">THE STAR REMEMBERS.</h2>
+          <p id="endBody"></p>
+          <div class="final-stats">
+            <div><span>FINAL SCORE</span><b id="finalScore">000000</b></div>
+            <div><span>ENEMIES DESTROYED</span><b id="finalKills">0</b></div>
+            <div><span>PATH CHOSEN</span><b id="finalPath">MERCY</b></div>
+          </div>
+          <button class="primary-button" id="replayButton" type="button"><span>FLY AGAIN</span><i>↻</i></button>
+        </section>
+
+        <section class="modal hidden" id="howToModal" role="dialog" aria-modal="true" aria-labelledby="howToTitle">
+          <div class="modal-card">
+            <button class="modal-close" id="closeHowTo" aria-label="Close instructions">×</button>
+            <span class="chapter-number">PILOT FIELD MANUAL</span>
+            <h2 id="howToTitle">How to survive the void</h2>
+            <div class="instruction-grid">
+              <div><kbd>WASD</kbd><kbd>↑↓←→</kbd><span>Move your starfighter</span></div>
+              <div><kbd>SPACE</kbd><span>Fire primary cannons</span></div>
+              <div><kbd>P</kbd><span>Pause the battle</span></div>
+            </div>
+            <p>On touch devices, drag anywhere on the playfield to steer. Your cannons fire automatically.</p>
+            <button class="secondary-button" id="gotItButton">READY FOR LAUNCH</button>
+          </div>
+        </section>
+
+        <div class="pause-label hidden" id="pauseLabel"><span>COMBAT PAUSED</span><small>PRESS P TO RESUME</small></div>
+        <div class="touch-hint hidden" id="touchHint">DRAG TO STEER // AUTO-FIRE ENABLED</div>
+      </section>
+
+      <footer class="footerbar">
+        <span>BUILD 7.14 // VOIDBREAKER PROTOCOL</span>
+        <div><span>MOVE <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
+        <span>© 2249 FREE SYSTEMS</span>
+      </footer>
+    </main>
+
+    <script src="./game.js"></script>
+  </body>
+</html>
