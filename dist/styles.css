@@ -171,6 +171,17 @@ button { color: inherit; font: inherit; }
 .coordinate-left { left: 66px; }
 .coordinate-right { right: 66px; }
 .damage-vignette { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; background: radial-gradient(circle at center, transparent 38%, rgba(255,32,49,.12) 68%, rgba(255,20,36,.56) 100%); box-shadow: inset 0 0 90px rgba(255,20,36,.35); transition: opacity .08s linear; }
+.flight-reticle { position: absolute; z-index: 7; left: 50%; top: 55%; width: 76px; height: 76px; transform: translate(-50%,-50%); border: 1px solid rgba(118,231,225,.34); border-radius: 50%; pointer-events: none; opacity: .82; transition: opacity .22s; filter: drop-shadow(0 0 7px rgba(118,231,225,.18)); }
+.flight-reticle::before, .flight-reticle::after { content: ""; position: absolute; left: 50%; top: 50%; background: rgba(118,231,225,.62); transform: translate(-50%,-50%); }
+.flight-reticle::before { width: 12px; height: 1px; }
+.flight-reticle::after { width: 1px; height: 12px; }
+.flight-reticle i::before, .flight-reticle i::after { content: ""; position: absolute; inset: 8px; border: solid rgba(118,231,225,.52); border-width: 1px 0; border-radius: 50%; }
+.flight-reticle i::after { inset: 17px; border-width: 0 1px; }
+.flight-reticle span { position: absolute; left: 50%; top: calc(100% + 10px); width: 150px; transform: translateX(-50%); text-align: center; color: rgba(181,224,226,.62); font: 600 8px var(--display); letter-spacing: .17em; }
+.flight-reticle.hidden { opacity: 0; }
+.proximity-warning { position: absolute; z-index: 9; left: 50%; top: 26%; transform: translateX(-50%); padding: 7px 12px; color: #ff7655; border: 1px solid rgba(255,77,95,.55); background: rgba(25,5,8,.64); box-shadow: 0 0 22px rgba(255,77,95,.18); pointer-events: none; font: 700 9px var(--display); letter-spacing: .22em; animation: proximity-pulse .7s ease-in-out infinite alternate; }
+.proximity-warning.hidden { display: none; }
+@keyframes proximity-pulse { to { color: #fff1eb; border-color: #ff4d5f; box-shadow: 0 0 32px rgba(255,77,95,.34); } }
 
 .screen {
   position: absolute;
@@ -383,6 +394,7 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
   .hud { grid-template-columns: 1fr 1fr; inset: 27px 28px auto; }
   .mission-chip { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); }
   .target-readout { display: none; }
+  .flight-reticle { top: 58%; width: 66px; height: 66px; }
   .combat-feed { left: 24px; bottom: 72px; }
   .choice-grid { width: 100%; grid-template-columns: 1fr; overflow-y: auto; }
   .choice-card { min-height: 145px; }
@@ -403,6 +415,8 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; min-height: 24
   .hud { inset: 18px 20px auto; grid-template-columns: 1fr 1fr; }
   .hud-block { width: auto; }
   .mission-chip { top: 52px; min-width: 225px; }
+  .flight-reticle { top: 60%; width: 58px; height: 58px; }
+  .proximity-warning { top: 28%; font-size: 8px; }
   .cockpit-frame { inset: 10px; }
   .dialogue-panel { width: calc(100% - 36px); bottom: 28px; }
   .missile-button { right: 20px; bottom: 76px; width: 102px; }
