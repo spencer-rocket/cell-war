@@ -116,7 +116,7 @@ const game = {
 };
 
 const player = {
-  ship: null, x: 0, y: -7.2, speed: 8.7, radius: .62, health: 100, maxHealth: 100,
+  ship: null, x: 0, y: -7.2, speed: 8.7, radius: .46, health: 100, maxHealth: 100,
   shield: 0, weaponLevel: 1, cooldown: 0, drones: false, invulnerable: 0,
   missiles: 6, maxMissiles: 6, missileCooldown: 0, missileReload: 0, target: null, lastHit: -999,
   thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null
@@ -130,7 +130,7 @@ const POWER_PROFILES = {
 };
 
 const shipLibrary = {};
-const shipScales = { Interceptor:.55, Corvette:.31, Cruiser:.20, Wraith:.46, Lancer:.29, Bulwark:.17, Dreadnought:.21 };
+const shipScales = { Interceptor:.40, Corvette:.31, Cruiser:.20, Wraith:.46, Lancer:.29, Bulwark:.17, Dreadnought:.21 };
 let lockRing = null;
 let fleetLoadPromise = null;
 let flightGrid = null;
@@ -452,8 +452,8 @@ function shoot() {
   const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile();
   for(let i=0;i<count;i++){
     const x=player.x+(i-(count-1)/2)*spread;
-    const mesh=createLaser(0x8ffff6,false);mesh.position.set(x,player.y+.65,.2);
-    game.bullets.push({mesh,x,y:player.y+.65,vx:(i-(count-1)/2)*.12,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12});
+    const mesh=createLaser(0x8ffff6,false);mesh.position.set(x,player.y+.48,.2);
+    game.bullets.push({mesh,x,y:player.y+.48,vx:(i-(count-1)/2)*.12,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12});
   }
   if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:profile.damage,life:1.8,radius:.12});}}
   player.cooldown=Math.max(.075,(.20-player.weaponLevel*.018)*profile.fire);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
@@ -509,7 +509,7 @@ function createMissileMesh() {
 function launchMissile() {
   if(game.mode!=="playing"||game.paused||player.missileCooldown>0||player.missiles<=0)return;
   const target=player.target&&!player.target.dead?player.target:acquireTarget();if(!target)return;
-  const side=player.missiles%2===0?-1:1,mesh=createMissileMesh(),x=player.x+side*.72,y=player.y+.2;
+  const side=player.missiles%2===0?-1:1,mesh=createMissileMesh(),x=player.x+side*.52,y=player.y+.16;
   mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage*powerProfile().missile,splash:2.0,life:5.5,trailTimer:0});
   player.missiles-=1;player.missileCooldown=.72;player.missileReload=0;audio.missile();game.shake=.12;updateHud();
 }
