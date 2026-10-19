@@ -45,22 +45,22 @@ const DIFFICULTY = {
   cadet: {
     incomingDamage: .24, enemyHealth: .64, enemyFire: 1.72, waveScale: .5, activeCap: 3,
     repairRate: 6, missileReload: 2.2, missileMax: 10, missileDamage: 29, revive: .78, shield: 55, artilleryCount: 3,
-    autoFire: false, aimAssist: true
+    autoFire: false, aimAssist: true, cannonHeat: .68
   },
   story: {
     incomingDamage: .45, enemyHealth: .75, enemyFire: 1.4, waveScale: .72, activeCap: 4,
     repairRate: 3, missileReload: 3, missileMax: 8, missileDamage: 24, revive: .5, shield: 30, artilleryCount: 3,
-    autoFire: false, aimAssist: false
+    autoFire: false, aimAssist: false, cannonHeat: .82
   },
   pilot: {
     incomingDamage: .72, enemyHealth: .9, enemyFire: 1.12, waveScale: .9, activeCap: 6,
     repairRate: .65, missileReload: 3.9, missileMax: 6, missileDamage: 21, revive: .25, shield: 10, artilleryCount: 3,
-    autoFire: false, aimAssist: false, pilotHunters: true
+    autoFire: false, aimAssist: false, pilotHunters: true, cannonHeat: 1
   },
   ace: {
     incomingDamage: 1, enemyHealth: 1, enemyFire: 1, waveScale: 1, activeCap: 7,
     repairRate: 0, missileReload: 4.5, missileMax: 5, missileDamage: 18, revive: 0, shield: 0, artilleryCount: 5,
-    autoFire: false, aimAssist: false, weaponBatteries: true
+    autoFire: false, aimAssist: false, weaponBatteries: true, cannonHeat: 1.08
   }
 };
 
@@ -88,7 +88,7 @@ const ui = {
   targetReadout: $("#targetReadout"), targetName: $("#targetName"), targetHealth: $("#targetHealth"), targetHealthBar: $("#targetHealthBar"),
   waveProgressBar: $("#waveProgressBar"), enemyCountLabel: $("#enemyCountLabel"), combatFeed: $("#combatFeed"), damageVignette: $("#damageVignette"),
   flightReticle: $("#flightReticle"), thrustLabel: $("#thrustLabel"), proximityWarning: $("#proximityWarning"),
-  energyValue: $("#energyValue"), energyBar: $("#energyBar"), tacticalControls: $("#tacticalControls"),
+  energyValue: $("#energyValue"), energyBar: $("#energyBar"), cannonHeatValue: $("#cannonHeatValue"), cannonHeatBar: $("#cannonHeatBar"), tacticalControls: $("#tacticalControls"),
   threatSummary: $("#threatSummary"), counterHint: $("#counterHint"), pulseStatus: $("#pulseStatus"),
   tacticButtons: [...document.querySelectorAll("[data-tactic]")]
 };
@@ -128,7 +128,8 @@ const player = {
   ship: null, x: 0, y: -7.2, speed: 8.7, radius: .46, health: 100, maxHealth: 100,
   shield: 0, weaponLevel: 1, cooldown: 0, drones: false, invulnerable: 0,
   missiles: 6, maxMissiles: 6, missileCooldown: 0, missileReload: 0, target: null, lastHit: -999,
-  thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null, pulseCharge: 100
+  thrusters: [], muzzles: [], weaponFlash: 0, recoil: 0, smokeAt: 0, aegisMesh: null, pulseCharge: 100,
+  cannonHeat: 0, cannonJammed: false, lastCannonShot: -999
 };
 
 const POWER_PROFILES = {
@@ -417,7 +418,7 @@ function resetGame() {
   clearCombat();
   const difficulty=difficultySettings();
   Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0 });
-  Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999,pulseCharge:100 });
+  Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999,pulseCharge:100,cannonHeat:0,cannonJammed:false,lastCannonShot:-999 });
   updateHud(); showBriefing(0);
 }
 
@@ -426,6 +427,7 @@ function launchAct() {
   createFlightGrid();
   const mission=CAMPAIGN[game.act];
   game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0; game.pilotHunterCount=0;
+  player.cannonHeat=Math.min(20,player.cannonHeat);player.cannonJammed=false;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
   player.ship.rotation.z=Math.PI; player.ship.position.set(player.x,player.y,.4); attachPlayerThrusters(player.ship);
   camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
@@ -434,7 +436,7 @@ function launchAct() {
   ui.missileButton.classList.remove("hidden");
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=mission.act; ui.objective.textContent=mission.objective; ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
-  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
+  showDialogue(...mission.opening,3900);showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -496,17 +498,20 @@ function createLaser(color=0x76e7e1, enemy=false) {
 }
 
 function shoot() {
-  if(!player.ship)return;
+  if(!player.ship||player.cannonJammed)return;
   const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile(),assisted=difficultySettings().aimAssist;
+  const heatRatio=player.cannonHeat/100,bloom=Math.pow(Math.max(0,(player.cannonHeat-28)/72),1.25),damageEfficiency=player.cannonHeat<26?1.18:player.cannonHeat>70?THREE.MathUtils.lerp(1,.68,(player.cannonHeat-70)/30):1;
   for(let i=0;i<count;i++){
     const x=player.x+(i-(count-1)/2)*spread;
     const mesh=createLaser(0x8ffff6,false);mesh.position.set(x,player.y+.48,.2);
     const assistedTarget=assisted?(player.target&&!player.target.dead?player.target:acquireTarget(x,player.y)):null;
-    const vx=assistedTarget?THREE.MathUtils.clamp((assistedTarget.x-x)*1.65,-4.2,4.2):(i-(count-1)/2)*.12;
-    game.bullets.push({mesh,x,y:player.y+.48,vx,vy:15.5,damage:(level>=4?2:1)*profile.damage,life:1.8,radius:.12,assistTarget:assistedTarget});
+    const aimedVx=assistedTarget?THREE.MathUtils.clamp((assistedTarget.x-x)*1.65,-4.2,4.2):(i-(count-1)/2)*.12,vx=aimedVx+(Math.random()-.5)*bloom*3.8;
+    game.bullets.push({mesh,x,y:player.y+.48,vx,vy:15.5-bloom*1.2,damage:(level>=4?2:1)*profile.damage*damageEfficiency,life:1.8,radius:.12,assistTarget:assistedTarget});
   }
-  if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25,vy:14,damage:profile.damage,life:1.8,radius:.12});}}
-  player.cooldown=Math.max(.075,(.20-player.weaponLevel*.018)*profile.fire);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055);audio.shoot();
+  if(player.drones){for(const side of[-1,1]){const mesh=createLaser(0x58c7ff,false);mesh.position.set(player.x+side*.95,player.y+.2,.2);game.bullets.push({mesh,x:player.x+side*.95,y:player.y+.2,vx:side*.25+(Math.random()-.5)*bloom*2,vy:14,damage:profile.damage*damageEfficiency,life:1.8,radius:.12});}}
+  const powerHeat=game.powerMode==="weapons"?1.22:game.powerMode==="shields"?.82:1;player.cannonHeat=THREE.MathUtils.clamp(player.cannonHeat+(7.2+level*.7)*difficultySettings().cannonHeat*powerHeat,0,100);player.lastCannonShot=game.elapsed;
+  if(player.cannonHeat>=100){player.cannonJammed=true;player.cooldown=1.2;game.shake=.24;createEffectPuff(player.x-.45,player.y+.15,{z:.45,color:0xff6a3d,scale:.24,life:.62,opacity:.62,driftX:-.16,driftY:.12,grow:1.45});createEffectPuff(player.x+.45,player.y+.15,{z:.45,color:0xff6a3d,scale:.24,life:.62,opacity:.62,driftX:.16,driftY:.12,grow:1.45});showCombatFeed("CANNONS OVERHEATED // RELEASE FIRE TO RESET","orange");audio.hit();}
+  player.cooldown=Math.max(player.cooldown,.075,(.20-player.weaponLevel*.018)*profile.fire);player.weaponFlash=.075;player.recoil=Math.min(.16,player.recoil+.055+heatRatio*.035);audio.shoot();
 }
 
 function acquireTarget(fromX=player.x,fromY=player.y) {
@@ -917,9 +922,11 @@ function update(dt) {
   updateParticles(dt);updateEffects(dt);
   if(game.mode!=="playing"||game.paused)return;
   player.cooldown-=dt;player.missileCooldown=Math.max(0,player.missileCooldown-dt);player.invulnerable=Math.max(0,player.invulnerable-dt);game.comboTimer-=dt;if(game.comboTimer<=0&&game.combo>1)game.combo=Math.max(1,game.combo-dt*.8);updateTactics(dt);
+  const triggerDown=game.keys.has("Space")||game.touch,coolingRate=triggerDown?2.4:game.elapsed-player.lastCannonShot<.45?0:27;player.cannonHeat=Math.max(0,player.cannonHeat-coolingRate*dt);
+  if(player.cannonJammed&&!triggerDown&&player.cannonHeat<=34){player.cannonJammed=false;showCombatFeed("CANNONS RESET // BURST FIRE RESTORED","cyan");audio.pickup();}
   if(difficultySettings().repairRate>0&&game.elapsed-player.lastHit>4.5&&player.health<player.maxHealth)player.health=Math.min(player.maxHealth,player.health+difficultySettings().repairRate*dt);
   if(player.missiles<player.maxMissiles){player.missileReload+=dt;if(player.missileReload>=difficultySettings().missileReload){player.missiles+=1;player.missileReload=0;audio.pickup();}}else player.missileReload=0;
-  updatePlayer(dt);updateChaseCamera(dt);if((game.keys.has("Space")||game.touch)&&player.cooldown<=0)shoot();spawnWave(dt);
+  updatePlayer(dt);updateChaseCamera(dt);if(triggerDown&&player.cooldown<=0&&!player.cannonJammed)shoot();spawnWave(dt);
   game.bullets.forEach((b)=>{if(difficultySettings().aimAssist){if(!b.assistTarget||b.assistTarget.dead)b.assistTarget=acquireTarget(b.x,b.y);if(b.assistTarget){const desiredVx=THREE.MathUtils.clamp((b.assistTarget.x-b.x)*2.25,-4.8,4.8);b.vx=THREE.MathUtils.lerp(b.vx,desiredVx,Math.min(1,dt*6.5));}}b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.pickups.forEach((p)=>{p.y-=1.15*dt;p.phase+=dt*3;p.mesh.position.y=p.y;p.mesh.rotation.set(p.phase,p.phase*.7,p.phase*.45);});
@@ -950,9 +957,10 @@ function updateThreatScanner() {
 function updateHud() {
   const pct=Math.max(0,player.health/player.maxHealth*100);ui.health.textContent=`${Math.round(pct)}%${player.shield>0?` +${Math.round(player.shield)}`:""}`;ui.healthBar.style.width=`${pct}%`;ui.healthBar.style.background=pct<30?"#ff4d5f":"#76e7e1";
   const heat=Math.round(game.reactorHeat),profile=powerProfile();ui.energyValue.textContent=`${profile.label} // ${heat}%`;ui.energyBar.style.width=`${heat}%`;ui.energyBar.style.background=heat>76?"#ff4d5f":game.powerMode==="weapons"?"#ff6a3d":game.powerMode==="shields"?"#76e7e1":game.powerMode==="engines"?"#e8bd68":"#71848b";
+  const cannonHeat=Math.round(player.cannonHeat),cannonState=player.cannonJammed?"JAMMED // RELEASE":cannonHeat>76?"CRITICAL":cannonHeat>44?"HOT":"COOL";ui.cannonHeatValue.textContent=player.cannonJammed?cannonState:`${cannonState} // ${cannonHeat}%`;ui.cannonHeatBar.style.width=`${cannonHeat}%`;ui.cannonHeatBar.style.background=cannonHeat>76?"#ff4d5f":cannonHeat>44?"#ff6a3d":"#e8bd68";
   ui.score.textContent=String(Math.floor(game.score)).padStart(6,"0");ui.combo.textContent=`COMBO x${Math.max(1,Math.floor(game.combo))}`;
   const missileText=`MISSILES ${String(player.missiles).padStart(2,"0")} / ${String(player.maxMissiles).padStart(2,"0")}`;ui.missileStatus.textContent=missileText;ui.missileButtonCount.textContent=String(player.missiles).padStart(2,"0");
-  const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=locked?`${player.target.kind.toUpperCase()} // ${player.target.role}`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
+  const locked=player.target&&!player.target.dead;ui.lockStatus.textContent=player.cannonJammed?"CANNONS JAMMED // RELEASE FIRE":locked?`${player.target.kind.toUpperCase()} // ${player.target.role}`:player.missiles<player.maxMissiles?`RELOAD ${Math.ceil(difficultySettings().missileReload-player.missileReload)}s`:"NO LOCK";ui.lockStatus.classList.toggle("locked",locked&&!player.cannonJammed);ui.missileButton.disabled=!locked||player.missiles<=0||player.missileCooldown>0;
   ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100),counter=counterLabel(player.target);ui.targetName.textContent=`${player.target.kind.toUpperCase()} // ${player.target.role}`;ui.targetHealth.textContent=`${counter} ${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=counter==="GUARDED"?"#e8bd68":shielded?"#58d9ff":"#ff6a3d";}
   ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,active=name===game.powerMode,pulseReady=name==="pulse"&&player.pulseCharge>=100;button.classList.toggle("active",active);button.classList.toggle("ready",pulseReady);button.disabled=game.mode!=="playing"||(name==="cycle"&&!game.enemies.some((enemy)=>!enemy.dead))||(!["cycle","pulse"].includes(name)&&game.powerSwitchCooldown>0);const value=button.querySelector("small");if(value)value.textContent=name==="cycle"?"FREE":name==="pulse"?(pulseReady?"READY":`${Math.floor(player.pulseCharge)}%`):active?"ONLINE":name==="weapons"?"+DMG":name==="shields"?"REGEN":"+SPEED";});
   const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
@@ -990,7 +998,8 @@ window.addEventListener("keyup",(event)=>game.keys.delete(event.code));
 window.addEventListener("blur",()=>{if(game.mode==="playing"&&!game.paused)togglePause();});
 canvas.addEventListener("pointerdown",(event)=>{game.touch=event.pointerType==="touch"||event.pointerType==="pen";canvas.setPointerCapture(event.pointerId);moveTowardPointer(event);});
 canvas.addEventListener("pointermove",(event)=>{if(event.buttons||game.touch)moveTowardPointer(event);});
-canvas.addEventListener("pointerup",(event)=>{if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);if(event.pointerType!=="touch")game.touch=false;});
+canvas.addEventListener("pointerup",(event)=>{if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);game.touch=false;});
+canvas.addEventListener("pointercancel",()=>{game.touch=false;});
 
 ui.begin.addEventListener("click",resetGame);$("#launchButton").addEventListener("click",launchAct);$("#replayButton").addEventListener("click",resetGame);$("#soundButton").addEventListener("click",()=>audio.toggle());
 $("#pauseResumeButton").addEventListener("click",togglePause);$("#pauseTitleButton").addEventListener("click",returnToTitle);$("#endTitleButton").addEventListener("click",returnToTitle);$("#homeLink").addEventListener("click",(event)=>{event.preventDefault();returnToTitle();});

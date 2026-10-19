@@ -316,6 +316,10 @@ blockquote { margin: 25px 0 30px; padding-left: 18px; border-left: 1px solid var
 .tactical-readout > div b { color: var(--cyan); font-weight: 600; }
 .tactical-readout > i { display: block; height: 2px; margin-top: 5px; overflow: hidden; background: rgba(118,231,225,.12); }
 .tactical-readout > i b { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #3e8e9b, var(--cyan)); box-shadow: 0 0 8px rgba(118,231,225,.55); transition: width .16s linear; }
+.cannon-readout { margin-top: 7px; }
+.cannon-readout > div b { color: var(--gold); }
+.cannon-readout > i { background: rgba(232,189,104,.11); }
+.cannon-readout > i b { width: 0; background: linear-gradient(90deg, var(--gold), var(--orange), var(--red)); box-shadow: 0 0 8px rgba(255,106,61,.55); }
 .target-readout { margin-top: 9px; opacity: 1; transition: opacity .2s; }
 .target-readout.hidden { opacity: 0; }
 .target-readout > div { display: flex; justify-content: space-between; color: var(--orange); font: 600 8px var(--display); letter-spacing: .13em; }

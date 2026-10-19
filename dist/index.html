@@ -65,6 +65,10 @@
               <div><span>REACTOR ALLOCATION</span><b id="energyValue">BALANCED // 0%</b></div>
               <i><b id="energyBar"></b></i>
             </div>
+            <div class="tactical-readout cannon-readout">
+              <div><span>CANNON HEAT</span><b id="cannonHeatValue">COOL // 0%</b></div>
+              <i><b id="cannonHeatBar"></b></i>
+            </div>
             <div class="target-readout hidden" id="targetReadout">
               <div><span id="targetName">NO TARGET</span><b id="targetHealth">100%</b></div>
               <i><b id="targetHealthBar"></b></i>
@@ -182,7 +186,7 @@
             <h2 id="howToTitle">How to survive the void</h2>
             <div class="instruction-grid">
               <div><kbd>WASD</kbd><kbd>↑↓←→</kbd><span>Steer; press forward to boost thrust</span></div>
-              <div><kbd>SPACE</kbd><span>Fire primary cannons</span></div>
+              <div><kbd>SPACE</kbd><span>Fire primary cannons in controlled bursts; release to cool</span></div>
               <div><kbd>M</kbd><kbd>SHIFT</kbd><span>Launch a lock-on missile</span></div>
               <div><kbd>Q</kbd><kbd>E</kbd><span>Cycle priority targets</span></div>
               <div><kbd>1</kbd><span>Weapons power: heavy damage, slower and exposed</span></div>
@@ -191,7 +195,7 @@
               <div><kbd>4</kbd><span>EMP pulse: clears hostile fire and briefly disables nearby ships</span></div>
               <div><kbd>P</kbd><span>Tactical pause; target and reroute before resuming</span></div>
             </div>
-            <p>On touch devices, drag anywhere on the playfield to steer. Cadet assists aim. Pilot adds fast twin-shot Wraith Ace hunters and reduced recovery. Ace adds heavy gun batteries—use missiles for damage and EMP to interrupt their salvos.</p>
+            <p>Continuous fire builds heat, spreads cannon shots, and eventually jams the weapon until you release the trigger and cool down. Cadet assists aim. Pilot adds Wraith Ace hunters. Ace adds heavy gun batteries.</p>
             <button class="secondary-button" id="gotItButton">READY FOR LAUNCH</button>
           </div>
         </section>
@@ -213,11 +217,11 @@
           <button type="button" data-tactic="engines"><b>3</b><span>ENGINES</span><small>+SPEED</small></button>
           <button type="button" data-tactic="pulse"><b>4</b><span>EMP</span><small id="pulseStatus">READY</small></button>
         </div>
-        <div class="touch-hint hidden" id="touchHint">DRAG TO STEER // AUTO-FIRE ENABLED</div>
+        <div class="touch-hint hidden" id="touchHint">DRAG TO STEER // HOLD TO FIRE // WATCH HEAT</div>
       </section>
 
       <footer class="footerbar">
-        <span>BUILD 9.4 // PILOT HUNTERS</span>
+        <span>BUILD 9.5 // CONTROLLED FIRE</span>
         <div><span>FLY <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>MISSILE <kbd>M</kbd></span><span>POWER <kbd>1–3</kbd></span><span>PULSE <kbd>4</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
         <span>© 2249 FREE SYSTEMS</span>
       </footer>
