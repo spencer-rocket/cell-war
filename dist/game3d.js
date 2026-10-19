@@ -66,6 +66,12 @@ const DIFFICULTY = {
     incomingDamage: 1, enemyHealth: 1, enemyFire: 1, waveScale: 1, activeCap: 7,
     repairRate: 0, missileReload: 4.5, missileMax: 5, missileDamage: 18, revive: 0, shield: 0, artilleryCount: 5,
     autoFire: false, aimAssist: false, weaponBatteries: true, cannonHeat: 1.08
+  },
+  nightmare: {
+    incomingDamage: 1.18, enemyHealth: 1.28, enemyFire: .78, waveScale: 1.2, activeCap: 9,
+    repairRate: 0, missileReload: 6, missileMax: 3, missileDamage: 16, revive: 0, shield: 0, artilleryCount: 7,
+    autoFire: false, aimAssist: false, weaponBatteries: true, pilotHunters: true, cannonHeat: 1.18,
+    projectileSpeed: 1.18, projectileDamage: 1.12
   }
 };
 
@@ -74,7 +80,8 @@ const DIFFICULTY_COPY = {
   cadet: "Aim assistance, strong repairs, extra missiles, and fewer enemies. You still fire.",
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Wraith Ace hunters, denser formations, limited repairs, and a weaker rescue protocol.",
-  ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol."
+  ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol.",
+  nightmare: "Wraith Aces and gun batteries together, lethal fire, larger waves, three missiles, and a seven-gun world-ship."
 };
 
 const TUTORIAL_LESSONS = [
@@ -427,7 +434,7 @@ function showBriefing(actIndex) {
     ui.briefingChapter.textContent="FLIGHT ACADEMY // 00";ui.briefingTitle.textContent="Voidbreaker Flight School";ui.briefingBody.textContent="Commander Nyra has isolated a safe training lane. Complete six short exercises covering flight, cannons, missiles, reactor power, EMP, and target selection before entering the war.";ui.briefingQuote.textContent="“Learn the ship here. Trust yourself out there.”";ui.briefing.classList.remove("hidden");ui.connection.textContent="TRAINING RELAY // SAFE LANE ONLINE";return;
   }
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
-  const modeWarning=game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
+  const modeWarning=game.difficulty==="nightmare"?" Nightmare warning: Wraith Ace hunters and heavy gun batteries attack together. Enemy rounds are faster and deadlier, and the world-ship carries seven active turrets.":game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
   ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+modeWarning; ui.briefingQuote.textContent=mission.quote;
   ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST BRICK STAR // CAPITAL BUILD DETECTED":"BRICK TACTICAL RELAY // ONLINE";
 }
@@ -458,7 +465,7 @@ function launchAct() {
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=tutorial?"TRAINING":mission.act; ui.objective.textContent=tutorial?"LEARN FLIGHT CONTROLS":mission.objective; ui.wave.textContent=tutorial?"FLIGHT ACADEMY // STEP 1":`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
   if(tutorial){game.tutorialStep=0;game.tutorialFlags={};setTutorialStep(0);showDialogue("NS","COMMANDER NYRA SOL","Welcome to the safe lane. I will walk you through every system, one step at a time.",3200);}else showDialogue(...mission.opening,3900);
-  showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
+  showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");if(game.difficulty==="nightmare")showCombatFeed("NIGHTMARE THREAT // ACE WINGS + GUN BATTERIES","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -742,7 +749,7 @@ function attachBossDefense(enemy) {
 
 function attachBossWeapons(enemy) {
   enemy.weaponCycle=0;enemy.turrets=[];
-  const mounts=game.difficulty==="ace"?[[-3.25,-.15],[-2.15,-.72],[0,-2.22],[2.15,-.72],[3.25,-.15]]:[[-2.15,-.72],[0,-2.22],[2.15,-.72]];
+  const mounts=game.difficulty==="nightmare"?[[-4.1,.45],[-3.25,-.15],[-2.15,-.72],[0,-2.22],[2.15,-.72],[3.25,-.15],[4.1,.45]]:game.difficulty==="ace"?[[-3.25,-.15],[-2.15,-.72],[0,-2.22],[2.15,-.72],[3.25,-.15]]:[[-2.15,-.72],[0,-2.22],[2.15,-.72]];
   for(const [offsetX,offsetY] of mounts){
     const group=new THREE.Group(),baseMaterial=new THREE.MeshStandardMaterial({color:0x252b31,metalness:.88,roughness:.3,emissive:0x2d0502,emissiveIntensity:.35});
     const base=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.28,12),baseMaterial);base.rotation.x=Math.PI/2;group.add(base);
@@ -750,13 +757,14 @@ function attachBossWeapons(enemy) {
     const muzzle=new THREE.Mesh(new THREE.BoxGeometry(.3,.3,.3),new THREE.MeshBasicMaterial({color:0xff8b35,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.y=-1.42;muzzle.visible=false;group.add(muzzle);
     group.position.set(enemy.x+offsetX,enemy.y+offsetY,.92);group.renderOrder=4;combatLayer.add(group);enemy.turrets.push({group,barrel,muzzle,offsetX,offsetY,flash:0});
   }
-  if(game.difficulty==="ace")showCombatFeed("WORLD-SHIP GUN BATTERIES // FIVE MOUNTS ACTIVE","orange");
+  if(game.difficulty==="nightmare")showCombatFeed("WORLD-SHIP GUN BATTERIES // SEVEN MOUNTS ACTIVE","orange");
+  else if(game.difficulty==="ace")showCombatFeed("WORLD-SHIP GUN BATTERIES // FIVE MOUNTS ACTIVE","orange");
 }
 
 function fireBossWeapons(enemy) {
   enemy.weaponCycle+=1;const lowHull=enemy.hp<enemy.maxHp*.45,fanVolley=enemy.weaponCycle%3===0;
   if(fanVolley){
-    const count=lowHull?11:7;
+    const count=game.difficulty==="nightmare"?(lowHull?15:11):(lowHull?11:7);
     for(let i=0;i<count;i++){const angle=-Math.PI*.82+(Math.PI*.64*i)/(count-1);spawnEnemyBullet(enemy.x,enemy.y-2.5,Math.sin(angle)*5.8,-Math.cos(angle)*5.8,.17);}
     enemy.turrets.forEach((turret)=>turret.flash=.18);enemy.fireTimer=(lowHull?.48:.72)*difficultySettings().enemyFire;return;
   }
@@ -792,13 +800,13 @@ function spawnWave(dt) {
   else{
     let type="wraith";
     const batteryLimit=Math.ceil(targetCount/5),batteryDue=difficultySettings().weaponBatteries&&game.aceBatteryCount<batteryLimit&&game.spawned>=(game.aceBatteryCount+1)*2;
-    const hunterLimit=Math.ceil(targetCount/4),hunterDue=difficultySettings().pilotHunters&&game.pilotHunterCount<hunterLimit&&game.spawned>=(game.pilotHunterCount+1)*3-1;
+    const hunterLimit=Math.ceil(targetCount/4),hunterDue=difficultySettings().pilotHunters&&game.pilotHunterCount<hunterLimit&&game.spawned>=(game.pilotHunterCount+1)*3-1,selectedHunter=!batteryDue&&hunterDue;
     if(batteryDue){type="battery";game.aceBatteryCount+=1;}
-    else if(hunterDue){type="wraith";game.pilotHunterCount+=1;}
+    else if(selectedHunter){type="wraith";game.pilotHunterCount+=1;}
     else if(game.act===0&&game.spawned===0)type="bulwark";
     else if(game.act===0){const roll=Math.random();type=roll<.55?"wraith":roll<.80?"lancer":"bulwark";}
     else{const roll=Math.random();type=roll<.34?"wraith":roll<.68?"lancer":"bulwark";}
-    const primary=spawnEnemy(type);if(hunterDue){promotePilotHunter(primary);if(game.pilotHunterCount===1)showCombatFeed("WRAITH ACE WING // TWIN-SHOT HUNTERS","orange");}game.spawned+=1;
+    const primary=spawnEnemy(type);if(selectedHunter){promotePilotHunter(primary);if(game.pilotHunterCount===1)showCombatFeed("WRAITH ACE WING // TWIN-SHOT HUNTERS","orange");}game.spawned+=1;
     if(type==="bulwark"&&game.spawned<targetCount&&game.enemies.filter((enemy)=>!enemy.dead).length<difficultySettings().activeCap){const side=primary.x>0?-1:1,escort=spawnEnemy("lancer",THREE.MathUtils.clamp(primary.x+side*2.35,-7.1,7.1),12.1);escort.formationLeader=primary;escort.formationOffsetX=side*2.35;escort.formationOffsetY=.62;game.spawned+=1;showCombatFeed("BULWARK FORMATION // FRIGATE GUARDED","orange");}
     game.spawnTimer=(type==="bulwark"?1.15:type==="battery"?1.3:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
   }
@@ -811,11 +819,11 @@ function updateEnemy(enemy,dt) {
     if(!disabled)enemy.pointDefenseTimer-=dt;
     if(!disabled&&enemy.shieldHp>0&&enemy.pointDefenseTimer<=0){
       const threat=game.missiles.find((missile)=>missile.life>0&&Math.hypot(missile.x-enemy.x,missile.y-enemy.y)<5.6);
-      if(threat){threat.life=0;combatLayer.remove(threat.mesh);createExplosion(threat.x,threat.y,0x58d9ff,false);showCombatFeed("POINT DEFENSE // MISSILE INTERCEPTED","orange");enemy.pointDefenseTimer=game.difficulty==="ace"?3.6:game.difficulty==="pilot"?4.3:5.1;audio.hit();}
+      if(threat){threat.life=0;combatLayer.remove(threat.mesh);createExplosion(threat.x,threat.y,0x58d9ff,false);showCombatFeed("POINT DEFENSE // MISSILE INTERCEPTED","orange");enemy.pointDefenseTimer=game.difficulty==="nightmare"?2.8:game.difficulty==="ace"?3.6:game.difficulty==="pilot"?4.3:5.1;audio.hit();}
     }
-    if(enemy.hp<enemy.maxHp*.48&&!enemy.emergencyShieldUsed){enemy.emergencyShieldUsed=true;enemy.shieldHp=Math.ceil(enemy.maxShield*.45);showCombatFeed("EMERGENCY AEGIS // RESTORED","orange");showDialogue("AD","ADMIRAL DRAE","You thought a cathedral had only one wall?",2400);}
+    if(enemy.hp<enemy.maxHp*.48&&!enemy.emergencyShieldUsed){enemy.emergencyShieldUsed=true;enemy.shieldHp=Math.ceil(enemy.maxShield*(game.difficulty==="nightmare"?.58:.45));showCombatFeed("EMERGENCY AEGIS // RESTORED","orange");showDialogue("AD","ADMIRAL DRAE","You thought a cathedral had only one wall?",2400);}
     if(!disabled&&enemy.fireTimer<=0&&enemy.y<10)fireBossWeapons(enemy);
-    const mark=Math.floor(enemy.age),defenseWaveCap=game.difficulty==="story"?2:game.difficulty==="pilot"?3:4;
+    const mark=Math.floor(enemy.age),defenseWaveCap=game.difficulty==="nightmare"?5:game.difficulty==="story"?2:game.difficulty==="pilot"?3:4;
     if(enemy.age>6&&mark%8===0&&!enemy.summoned.has(mark)&&enemy.summoned.size<defenseWaveCap&&game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap){enemy.summoned.add(mark);const left=spawnEnemy("warden",enemy.x-3.4,enemy.y-1.5);left.guardianOf=enemy;left.orbitOffset=Math.PI;if(game.enemies.filter((item)=>!item.dead).length<difficultySettings().activeCap){const right=spawnEnemy("warden",enemy.x+3.4,enemy.y-1.5);right.guardianOf=enemy;right.orbitOffset=0;}showCombatFeed("AEGIS DEFENSE WING DEPLOYED","orange");}
   }else if(enemy.type==="warden"){
     if(enemy.guardianOf&&!enemy.guardianOf.dead){const angle=enemy.age*.82+enemy.orbitOffset;enemy.x=enemy.guardianOf.x+Math.cos(angle)*4.25;enemy.y=enemy.guardianOf.y-1.1+Math.sin(angle)*1.7;}
@@ -859,8 +867,9 @@ function updateEnemy(enemy,dt) {
 }
 
 function spawnEnemyBullet(x,y,vx,vy,radius=.12,color=0xff3a43,damage=6) {
+  const speedScale=difficultySettings().projectileSpeed||1,damageScale=difficultySettings().projectileDamage||1;
   const mesh=createLaser(color,true);mesh.position.set(x,y,.25);mesh.scale.setScalar(radius/.12);
-  game.enemyBullets.push({mesh,x,y,vx,vy,life:6,radius,damage});
+  game.enemyBullets.push({mesh,x,y,vx:vx*speedScale,vy:vy*speedScale,life:6,radius,damage:damage*damageScale});
 }
 
 function fireAtPlayer(enemy) {
@@ -871,7 +880,8 @@ function fireAtPlayer(enemy) {
     for(const offset of[-.07,.07]){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sign(offset)*.22,enemy.y-.38,Math.cos(angle)*7.1,Math.sin(angle)*7.1,.11,0xffa14d,5.5);}
   }else if(enemy.attack==="artillery"){
     enemy.volley=(enemy.volley||0)+1;
-    const offsets=difficultySettings().artilleryCount===3?[-.24,0,.24]:[-.36,-.18,0,.18,.36];
+    const artilleryCount=difficultySettings().artilleryCount,spread=artilleryCount===3?.24:artilleryCount===5?.36:.48;
+    const offsets=Array.from({length:artilleryCount},(_,index)=>-spread+(spread*2*index)/(artilleryCount-1));
     for(const offset of offsets){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sin(offset)*1.2,enemy.y-enemy.radius*.48,Math.cos(angle)*4.35,Math.sin(angle)*4.35,.18,0xff7b2f,7);}
   }else if(enemy.attack==="battery"){
     enemy.volley=(enemy.volley||0)+1;enemy.batteryFlash=.24;
@@ -942,7 +952,7 @@ function handleCollisions() {
 
 function updateTactics(dt) {
   game.powerSwitchCooldown=Math.max(0,game.powerSwitchCooldown-dt);const profile=powerProfile(),heatRate=game.powerMode==="balanced"?-11:profile.heat;game.reactorHeat=THREE.MathUtils.clamp(game.reactorHeat+heatRate*dt,0,100);
-  if(game.powerMode==="shields"&&game.elapsed-player.lastHit>1.15){const shieldCap=game.difficulty==="cadet"?70:game.difficulty==="story"?45:game.difficulty==="pilot"?34:24;player.shield=Math.min(shieldCap,player.shield+5.2*dt);}
+  if(game.powerMode==="shields"&&game.elapsed-player.lastHit>1.15){const shieldCap=game.difficulty==="tutorial"?90:game.difficulty==="cadet"?70:game.difficulty==="story"?45:game.difficulty==="pilot"?34:game.difficulty==="nightmare"?12:24;player.shield=Math.min(shieldCap,player.shield+5.2*dt);}
   if(game.reactorHeat>=100){game.powerMode="balanced";game.powerSwitchCooldown=3.5;game.reactorHeat=82;player.shield=Math.max(0,player.shield-8);game.flash=.5;game.shake=.28;showCombatFeed("REACTOR OVERHEAT // OUTPUT FORCED TO BALANCED","orange");audio.hit();}
 }
 
