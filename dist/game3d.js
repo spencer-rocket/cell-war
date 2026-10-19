@@ -60,7 +60,7 @@ const DIFFICULTY = {
   ace: {
     incomingDamage: 1, enemyHealth: 1, enemyFire: 1, waveScale: 1, activeCap: 7,
     repairRate: 0, missileReload: 4.5, missileMax: 5, missileDamage: 18, revive: 0, shield: 0, artilleryCount: 5,
-    autoFire: false, aimAssist: false
+    autoFire: false, aimAssist: false, weaponBatteries: true
   }
 };
 
@@ -68,7 +68,7 @@ const DIFFICULTY_COPY = {
   cadet: "Aim assistance, strong repairs, extra missiles, and fewer enemies. You still fire.",
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Balanced fleet pressure with limited recovery.",
-  ace: "Full enemy damage, maximum waves, no rescue protocol."
+  ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol."
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -121,7 +121,7 @@ const game = {
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
-  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0
+  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0
 };
 
 const player = {
@@ -350,6 +350,7 @@ function attachEnemySystems(enemy) {
     wraith:{engines:[-1.28,1.28],rear:2.48,length:.9,radius:.16,muzzle:-2.75},
     warden:{engines:[-1.15,1.15],rear:2.35,length:.82,radius:.15,muzzle:-2.6},
     lancer:{engines:[-1.8,1.8],rear:4.65,length:1.35,radius:.23,muzzle:-5.15},
+    battery:{engines:[-1.12,1.12],rear:2.18,length:.95,radius:.18,muzzle:-2.55},
     bulwark:{engines:[-4,-1.35,1.35,4],rear:7.65,length:1.75,radius:.3,muzzle:-8.65},
     boss:{engines:[-7.4,-3.7,0,3.7,7.4],rear:17.2,length:2.8,radius:.48,muzzle:-19.2}
   };
@@ -361,7 +362,7 @@ function attachEnemySystems(enemy) {
   if(enemy.type!=="boss"){
     const material=new THREE.MeshBasicMaterial({color:0xffb06b,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
     enemy.muzzle=new THREE.Mesh(new THREE.BoxGeometry(profile.radius*2.2,profile.radius*2.2,profile.radius*2.2),material);enemy.muzzle.position.set(0,profile.muzzle,.12);enemy.muzzle.visible=false;enemy.muzzle.renderOrder=7;enemy.ship.add(enemy.muzzle);
-    const aimColor=enemy.type==="bulwark"?0xff9a45:enemy.type==="lancer"?0xff536f:0xff394f;
+    const aimColor=enemy.type==="bulwark"||enemy.type==="battery"?0xff9a45:enemy.type==="lancer"?0xff536f:0xff394f;
     enemy.aimLine=new THREE.Mesh(new THREE.BoxGeometry(.035,1,.025),new THREE.MeshBasicMaterial({color:aimColor,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));
     enemy.aimLine.visible=false;enemy.aimLine.renderOrder=8;combatLayer.add(enemy.aimLine);
   }
@@ -405,7 +406,7 @@ function showBriefing(actIndex) {
   game.mode="briefing"; hideScreens(); ui.hud.classList.add("hidden"); ui.dialogue.classList.add("hidden"); ui.keyArt.classList.add("hidden"); ui.missileButton.classList.add("hidden"); setFlightInterface(false);
   const mission=CAMPAIGN[actIndex];
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
-  ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing; ui.briefingQuote.textContent=mission.quote;
+  ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+(game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":""); ui.briefingQuote.textContent=mission.quote;
   ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST BRICK STAR // CAPITAL BUILD DETECTED":"BRICK TACTICAL RELAY // ONLINE";
 }
 
@@ -423,7 +424,7 @@ function launchAct() {
   clearCombat();
   createFlightGrid();
   const mission=CAMPAIGN[game.act];
-  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0;
+  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
   player.ship.rotation.z=Math.PI; player.ship.position.set(player.x,player.y,.4); attachPlayerThrusters(player.ship);
   camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
@@ -432,7 +433,7 @@ function launchAct() {
   ui.missileButton.classList.remove("hidden");
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=mission.act; ui.objective.textContent=mission.objective; ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
-  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");updateHud();
+  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -533,7 +534,7 @@ function activatePulse() {
   game.enemyBullets.forEach((bullet)=>combatLayer.remove(bullet.mesh));game.enemyBullets=[];
   game.enemies.forEach((enemy)=>{
     if(enemy.dead)return;
-    const duration=enemy.type==="boss"?1.5:enemy.type==="bulwark"?2.6:3.6;
+    const duration=enemy.type==="boss"?1.5:enemy.type==="battery"?3.1:enemy.type==="bulwark"?2.6:3.6;
     enemy.disabledTimer=Math.max(enemy.disabledTimer,duration);
   });
   createShockwave(player.x,player.y,0x76e7e1,true);createShockwave(player.x,player.y,0xe8bd68,false);
@@ -604,7 +605,7 @@ function guardingBulwark(enemy) {
 function counterLabel(enemy) {
   if(guardingBulwark(enemy))return "GUARDED";
   if(enemy.type==="wraith")return "CANNON +";
-  if(enemy.type==="lancer"||enemy.type==="bulwark")return "MISSILE +";
+  if(enemy.type==="lancer"||enemy.type==="bulwark"||enemy.type==="battery")return "MISSILE +";
   if(enemy.type==="warden")return "CANNON +";
   if(enemy.type==="boss"&&enemy.shieldHp>0)return "MISSILE +";
   return "HULL";
@@ -615,10 +616,29 @@ function attachGuardAura(enemy) {
   const outer=new THREE.Mesh(new THREE.RingGeometry(3.72,3.88,12),material),inner=new THREE.Mesh(new THREE.RingGeometry(3.05,3.2,12),material.clone());inner.material.opacity=.1;group.add(outer,inner);group.position.set(enemy.x,enemy.y,.08);group.renderOrder=2;combatLayer.add(group);enemy.guardAura=group;
 }
 
+function createWeaponBatteryShip() {
+  const group=new THREE.Group(),studs=new Map(),dark=0x17171b,armor=0x3c4147,accent=0xa42b27,warning=0xe8792d;
+  addBrick(group,studs,{w:3.3,l:4.6,h:.72,color:dark,studs:[4,6]});
+  addBrick(group,studs,{y:.42,z:.55,w:2.55,l:2.75,h:.58,color:armor,studs:[3,3]});
+  addBrick(group,studs,{y:1.65,z:.42,w:2.8,l:1.05,h:.48,color:accent,studs:[3,1]});
+  for(const side of[-1,1]){
+    addBrick(group,studs,{x:side*1.72,y:.28,z:.12,w:.7,l:3.45,h:.56,color:armor,studs:[1,4]});
+    addBrick(group,studs,{x:side*1.72,y:-1.55,z:.38,w:.52,l:.72,h:.54,color:warning,studs:[1,1]});
+  }
+  const turret=new THREE.Group(),turretBase=new THREE.Mesh(new THREE.CylinderGeometry(.82,1.02,.46,12),new THREE.MeshStandardMaterial({color:0x262a2f,metalness:.82,roughness:.28,emissive:0x310503,emissiveIntensity:.25}));
+  turretBase.rotation.x=Math.PI/2;turret.add(turretBase);const muzzles=[];
+  for(const side of[-1,1]){
+    const barrel=new THREE.Mesh(new THREE.BoxGeometry(.3,2.35,.3),new THREE.MeshStandardMaterial({color:0x69747a,metalness:.9,roughness:.2,emissive:0x451006,emissiveIntensity:.38}));barrel.position.set(side*.36,-1.1,.08);turret.add(barrel);
+    const muzzle=new THREE.Mesh(new THREE.BoxGeometry(.38,.38,.38),new THREE.MeshBasicMaterial({color:0xffa14d,transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.set(side*.36,-2.28,.08);muzzle.visible=false;turret.add(muzzle);muzzles.push(muzzle);
+  }
+  turret.position.set(0,-.18,1.05);group.add(turret);finishBrickStuds(group,studs);group.userData.batteryTurret=turret;group.userData.batteryMuzzles=muzzles;group.name="Ace_Weapon_Battery";combatLayer.add(group);return group;
+}
+
 function spawnEnemy(type,x=-99,y=11.5) {
   const baseConfig={
     wraith:{kind:"Wraith",role:"INTERCEPTOR",scale:.46,hp:3,speed:3.65,worth:120,fire:2.25,radius:.68,attack:"single"},
     lancer:{kind:"Lancer",role:"MISSILE FRIGATE",scale:.29,hp:9,speed:2.15,worth:330,fire:1.65,radius:1.2,attack:"spread"},
+    battery:{kind:"Reaper Battery",role:"HEAVY GUN PLATFORM",scale:.72,hp:18,speed:.72,worth:780,fire:1.95,radius:1.48,attack:"battery"},
     bulwark:{kind:"Bulwark",role:"ARTILLERY",scale:.17,hp:26,speed:.92,worth:950,fire:1.22,radius:2.02,attack:"artillery"},
     warden:{kind:"Aegis Drone",role:"POINT DEFENSE",model:"Wraith",scale:.38,hp:7,speed:2.4,worth:420,fire:1.45,radius:.82,attack:"single"},
     boss:{kind:"Dreadnought",role:"WORLD-SHIP",scale:.21,hp:300,speed:.45,worth:7000,fire:.54,radius:3.75,attack:"carrier"}
@@ -626,7 +646,7 @@ function spawnEnemy(type,x=-99,y=11.5) {
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
   const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,shieldFlash:0,disabledTimer:0,empFx:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);if(type==="bulwark")attachGuardAura(enemy);
+  enemy.ship=type==="battery"?createWeaponBatteryShip():cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);if(type==="battery"){enemy.batteryTurret=enemy.ship.userData.batteryTurret;enemy.batteryMuzzles=enemy.ship.userData.batteryMuzzles;enemy.batteryFlash=0;}if(type==="bulwark")attachGuardAura(enemy);
   if(type==="boss")attachBossDefense(enemy);
   game.enemies.push(enemy);return enemy;
 }
@@ -641,7 +661,7 @@ function attachBossDefense(enemy) {
 
 function attachBossWeapons(enemy) {
   enemy.weaponCycle=0;enemy.turrets=[];
-  const mounts=[[-2.15,-.72],[0,-2.22],[2.15,-.72]];
+  const mounts=game.difficulty==="ace"?[[-3.25,-.15],[-2.15,-.72],[0,-2.22],[2.15,-.72],[3.25,-.15]]:[[-2.15,-.72],[0,-2.22],[2.15,-.72]];
   for(const [offsetX,offsetY] of mounts){
     const group=new THREE.Group(),baseMaterial=new THREE.MeshStandardMaterial({color:0x252b31,metalness:.88,roughness:.3,emissive:0x2d0502,emissiveIntensity:.35});
     const base=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.28,12),baseMaterial);base.rotation.x=Math.PI/2;group.add(base);
@@ -649,6 +669,7 @@ function attachBossWeapons(enemy) {
     const muzzle=new THREE.Mesh(new THREE.BoxGeometry(.3,.3,.3),new THREE.MeshBasicMaterial({color:0xff8b35,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));muzzle.position.y=-1.42;muzzle.visible=false;group.add(muzzle);
     group.position.set(enemy.x+offsetX,enemy.y+offsetY,.92);group.renderOrder=4;combatLayer.add(group);enemy.turrets.push({group,barrel,muzzle,offsetX,offsetY,flash:0});
   }
+  if(game.difficulty==="ace")showCombatFeed("WORLD-SHIP GUN BATTERIES // FIVE MOUNTS ACTIVE","orange");
 }
 
 function fireBossWeapons(enemy) {
@@ -675,6 +696,7 @@ function damageEnemy(enemy,amount,source="cannon") {
   }
   if(enemy.type==="wraith"){amount*=source==="cannon"?1.35:source==="missile"?.62:1;}
   if(enemy.type==="lancer"){amount*=source==="missile"?1.2:source==="cannon"?.9:1;}
+  if(enemy.type==="battery"){amount*=source==="missile"?1.42:source==="cannon"?.78:1;}
   if(enemy.type==="bulwark"){amount*=source==="missile"?1.55:source==="cannon"?.62:1;}
   if(enemy.type==="warden"){amount*=source==="cannon"?1.15:source==="missile"?.68:1;}
   const guardian=guardingBulwark(enemy);if(guardian){amount*=source==="missile"?.74:.48;guardian.guardPulse=.28;if(game.elapsed-(enemy.lastGuardNotice||-9)>1.2){enemy.lastGuardNotice=game.elapsed;showCombatFeed(`${enemy.kind.toUpperCase()} GUARDED // BREAK THE BULWARK`,"gold");}}
@@ -688,12 +710,14 @@ function spawnWave(dt) {
   if(game.act===2){spawnEnemy("boss",0,13);game.spawned=1;game.spawnTimer=999;}
   else{
     let type="wraith";
-    if(game.act===0&&game.spawned===0)type="bulwark";
+    const batteryLimit=Math.ceil(targetCount/5),batteryDue=difficultySettings().weaponBatteries&&game.aceBatteryCount<batteryLimit&&game.spawned>=(game.aceBatteryCount+1)*2;
+    if(batteryDue){type="battery";game.aceBatteryCount+=1;}
+    else if(game.act===0&&game.spawned===0)type="bulwark";
     else if(game.act===0){const roll=Math.random();type=roll<.55?"wraith":roll<.80?"lancer":"bulwark";}
     else{const roll=Math.random();type=roll<.34?"wraith":roll<.68?"lancer":"bulwark";}
     const primary=spawnEnemy(type);game.spawned+=1;
     if(type==="bulwark"&&game.spawned<targetCount&&game.enemies.filter((enemy)=>!enemy.dead).length<difficultySettings().activeCap){const side=primary.x>0?-1:1,escort=spawnEnemy("lancer",THREE.MathUtils.clamp(primary.x+side*2.35,-7.1,7.1),12.1);escort.formationLeader=primary;escort.formationOffsetX=side*2.35;escort.formationOffsetY=.62;game.spawned+=1;showCombatFeed("BULWARK FORMATION // FRIGATE GUARDED","orange");}
-    game.spawnTimer=(type==="bulwark"?1.15:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
+    game.spawnTimer=(type==="bulwark"?1.15:type==="battery"?1.3:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
   }
 }
 
@@ -738,10 +762,11 @@ function updateEnemy(enemy,dt) {
   if(enemy.guardAura){enemy.guardAura.position.set(enemy.x,enemy.y,.08);enemy.guardAura.rotation.z+=dt*.18;const pulse=1+Math.sin(enemy.age*2.4)*.018+enemy.guardPulse*.45;enemy.guardAura.scale.setScalar(pulse);enemy.guardAura.children[0].material.opacity=.16+enemy.guardPulse*.52;enemy.guardAura.children[1].material.opacity=.08+enemy.guardPulse*.28;}
   enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;});
   if(enemy.muzzle){const charging=enemy.fireTimer>0&&enemy.fireTimer<.34,muzzleEnergy=enemy.muzzleFlash>0?1:charging?1-enemy.fireTimer/.34:0;enemy.muzzle.visible=muzzleEnergy>0;enemy.muzzle.material.opacity=.25+muzzleEnergy*.72;enemy.muzzle.scale.setScalar(.7+muzzleEnergy*1.8);}
+  if(enemy.batteryTurret){const dx=player.x-enemy.x,dy=player.y-enemy.y;enemy.batteryTurret.rotation.z=Math.atan2(dx,-dy)-enemy.ship.rotation.z;enemy.batteryFlash=Math.max(0,enemy.batteryFlash-dt);enemy.batteryMuzzles.forEach((muzzle,index)=>{muzzle.visible=enemy.batteryFlash>0;muzzle.scale.setScalar(1+enemy.batteryFlash*5+index*.08);});}
   if(enemy.aimLine){
     const telegraph=!disabled&&enemy.fireTimer>0&&enemy.fireTimer<.58&&enemy.y<9.5;
     enemy.aimLine.visible=telegraph;
-    if(telegraph){const dx=player.x-enemy.x,dy=player.y-enemy.y,length=Math.hypot(dx,dy)||1,charge=1-enemy.fireTimer/.58;enemy.aimLine.position.set(enemy.x+dx*.5,enemy.y+dy*.5,.06);enemy.aimLine.rotation.z=Math.atan2(dy,dx)-Math.PI/2;enemy.aimLine.scale.set(enemy.type==="bulwark"?3.2:1.7,length,1);enemy.aimLine.material.opacity=(enemy.type==="bulwark"?.18:.09)+charge*(enemy.type==="bulwark"?.52:.28);}
+    if(telegraph){const dx=player.x-enemy.x,dy=player.y-enemy.y,length=Math.hypot(dx,dy)||1,charge=1-enemy.fireTimer/.58,heavy=enemy.type==="bulwark"||enemy.type==="battery";enemy.aimLine.position.set(enemy.x+dx*.5,enemy.y+dy*.5,.06);enemy.aimLine.rotation.z=Math.atan2(dy,dx)-Math.PI/2;enemy.aimLine.scale.set(enemy.type==="bulwark"?3.2:enemy.type==="battery"?2.45:1.7,length,1);enemy.aimLine.material.opacity=(heavy?.18:.09)+charge*(heavy?.52:.28);}
   }
   if(disabled&&enemy.empFx<=0){enemy.empFx=.12+Math.random()*.12;createEffectPuff(enemy.x+(Math.random()-.5)*enemy.radius,enemy.y+(Math.random()-.5)*enemy.radius,{z:.62,color:0x76e7e1,scale:.16+enemy.radius*.08,life:.3,opacity:.7,driftX:(Math.random()-.5)*.2,driftY:.08,grow:1.5,additive:true});}
   const hullRatio=enemy.hp/enemy.maxHp;if(hullRatio<.58&&enemy.damageFx<=0&&!(enemy.type==="boss"&&enemy.shieldHp>0)){enemy.damageFx=.13+Math.random()*.16;const spread=enemy.radius*.55;createEffectPuff(enemy.x+(Math.random()-.5)*spread,enemy.y+(Math.random()-.5)*spread,{z:.5,color:Math.random()>.7?0xff673c:0x36434a,scale:.2+enemy.radius*.13,life:.55+Math.random()*.45,opacity:.42,driftX:(Math.random()-.5)*.25,driftY:.32,grow:1.35,additive:false});}
@@ -762,6 +787,11 @@ function fireAtPlayer(enemy) {
     enemy.volley=(enemy.volley||0)+1;
     const offsets=difficultySettings().artilleryCount===3?[-.24,0,.24]:[-.36,-.18,0,.18,.36];
     for(const offset of offsets){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sin(offset)*1.2,enemy.y-enemy.radius*.48,Math.cos(angle)*4.35,Math.sin(angle)*4.35,.18,0xff7b2f,7);}
+  }else if(enemy.attack==="battery"){
+    enemy.volley=(enemy.volley||0)+1;enemy.batteryFlash=.24;
+    const offsets=enemy.volley%3===0?[-.28,-.14,0,.14,.28]:[-.08,.08];
+    for(const offset of offsets){const angle=base+offset,side=offset<0?-1:1;spawnEnemyBullet(enemy.x+side*.48,enemy.y-.85,Math.cos(angle)*5.65,Math.sin(angle)*5.65,.16,0xff8b35,7.5);}
+    if(enemy.volley===1)showCombatFeed("REAPER BATTERY // EVADE OR EMP","orange");
   }else{
     const speed=6.5;spawnEnemyBullet(enemy.x,enemy.y-enemy.radius*.45,Math.cos(base)*speed,Math.sin(base)*speed,.11,0xff2f48,6);
   }
@@ -796,7 +826,7 @@ function breachEnemy(enemy,damage) {
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="bulwark"?24:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
+  player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="bulwark"?24:enemy.type==="battery"?22:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
   createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);removeEnemyVisuals(enemy);audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
@@ -819,7 +849,7 @@ function handleCollisions() {
   for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage,"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
-    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){if(enemy.type==="boss"){damagePlayer(48);player.y=Math.max(-8.2,player.y-1.4);}else breachEnemy(enemy,enemy.type==="bulwark"?36:enemy.type==="lancer"?28:20);break;}}
+    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){if(enemy.type==="boss"){damagePlayer(48);player.y=Math.max(-8.2,player.y-1.4);}else breachEnemy(enemy,enemy.type==="bulwark"?36:enemy.type==="battery"?30:enemy.type==="lancer"?28:20);break;}}
   }
   for(const pickup of game.pickups){if(!pickup.dead&&Math.hypot(pickup.x-player.x,pickup.y-player.y)<.8){pickup.dead=true;combatLayer.remove(pickup.mesh);player.health=Math.min(player.maxHealth,player.health+18);game.score+=250;audio.pickup();showCombatFeed("SALVAGE RECOVERED  +18 HULL","gold");}}
 }
@@ -883,19 +913,20 @@ function update(dt) {
   game.bullets=game.bullets.filter((b)=>{if(b.life<=0||b.y>13){combatLayer.remove(b.mesh);return false;}return true;});
   game.enemyBullets=game.enemyBullets.filter((b)=>{if(b.life<=0||b.y<-12){combatLayer.remove(b.mesh);return false;}return true;});
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
-  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){breachEnemy(enemy,enemy.type==="bulwark"?18:enemy.type==="lancer"?13:8);return false;}return true;});
+  game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){breachEnemy(enemy,enemy.type==="bulwark"?18:enemy.type==="battery"?16:enemy.type==="lancer"?13:8);return false;}return true;});
   if(flightGrid){flightGrid.position.y-=dt*game.forwardSpeed*.33;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
   game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
 }
 
 function updateThreatScanner() {
-  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,lancer:0,bulwark:0,warden:0,boss:0};
+  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,lancer:0,battery:0,bulwark:0,warden:0,boss:0};
   active.forEach((enemy)=>{if(enemy.type in counts)counts[enemy.type]+=1;});
   if(!active.length){ui.threatSummary.textContent=game.mode==="playing"?"NEXT FORMATION INBOUND":"SECTOR CLEAR";ui.counterHint.textContent=game.mode==="playing"?"HOLD FIRE // RECHARGE MISSILES":"SCANNING FOR BRICK SIGNATURES";return;}
-  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
+  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.battery)contacts.push(`GUN${counts.battery}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
   ui.threatSummary.textContent=`${active.length} CONTACT${active.length===1?"":"S"} // ${contacts.join(" ")}`;
   const boss=active.find((enemy)=>enemy.type==="boss");
   if(boss)ui.counterHint.textContent=boss.shieldHp>0?"MISSILES BREAK AEGIS // EMP STOPS VOLLEYS":"CORE EXPOSED // ROUTE POWER TO WEAPONS";
+  else if(counts.battery)ui.counterHint.textContent="EMP GUN BATTERIES // MISSILE THE PLATFORM";
   else if(counts.bulwark)ui.counterHint.textContent="MISSILES ON BULWARK // ESCORTS ARE GUARDED";
   else if(counts.lancer)ui.counterHint.textContent="LANCER SPREAD // ENGINES TO EVADE";
   else ui.counterHint.textContent="CANNONS ON FIGHTERS // CYCLE TARGETS";
