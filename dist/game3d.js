@@ -121,7 +121,7 @@ const game = {
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
-  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0, pilotHunterCount: 0
+  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0, pilotHunterCount: 0, pulseUses: 0
 };
 
 const player = {
@@ -417,7 +417,7 @@ function resetGame() {
   ensureFleetLoading();
   clearCombat();
   const difficulty=difficultySettings();
-  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0 });
+  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0,pulseUses:0 });
   Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999,pulseCharge:100,cannonHeat:0,cannonJammed:false,lastCannonShot:-999 });
   updateHud(); showBriefing(0);
 }
@@ -536,15 +536,24 @@ function cycleTarget(direction=1) {
 function activatePulse() {
   if(game.mode!=="playing")return;
   if(player.pulseCharge<100){showCombatFeed(`EMP CHARGING // ${Math.floor(player.pulseCharge)}%`,"gold");return;}
-  player.pulseCharge=0;
-  game.enemyBullets.forEach((bullet)=>combatLayer.remove(bullet.mesh));game.enemyBullets=[];
+  player.pulseCharge=0;game.pulseUses+=1;
+  const purgedShots=game.enemyBullets.length;game.enemyBullets.forEach((bullet)=>{createEffectPuff(bullet.x,bullet.y,{z:.3,color:0x76e7e1,scale:.11,life:.28,opacity:.66,driftY:0,grow:1.8,additive:true});combatLayer.remove(bullet.mesh);});game.enemyBullets=[];
+  let contactsHit=0,systemsDestroyed=0;
   game.enemies.forEach((enemy)=>{
     if(enemy.dead)return;
-    const duration=enemy.type==="boss"?1.5:enemy.type==="battery"?3.1:enemy.type==="bulwark"?2.6:3.6;
+    contactsHit+=1;const duration=enemy.type==="boss"?2.4:enemy.type==="battery"?4.8:enemy.type==="bulwark"?4.1:4.6;
     enemy.disabledTimer=Math.max(enemy.disabledTimer,duration);
+    enemy.fireTimer=Math.max(enemy.fireTimer,duration*.82);enemy.muzzleFlash=0;enemy.batteryFlash=0;enemy.hitPulse=.14;if(enemy.turrets)enemy.turrets.forEach((turret)=>turret.flash=0);
+    const empDamage=enemy.type==="boss"?16:enemy.type==="battery"?7:enemy.type==="bulwark"?5:enemy.type==="lancer"?4.5:enemy.type==="warden"?5:3.2;
+    damageEnemy(enemy,empDamage,"emp");
+    createShockwave(enemy.x,enemy.y,0x76e7e1,false);createEffectPuff(enemy.x,enemy.y,{z:.72,color:0x76e7e1,scale:.25+enemy.radius*.09,life:.62,opacity:.82,driftY:.04,grow:1.7,additive:true});
+    if(enemy.hp<=0){systemsDestroyed+=1;destroyEnemy(enemy);}
   });
-  createShockwave(player.x,player.y,0x76e7e1,true);createShockwave(player.x,player.y,0xe8bd68,false);
-  game.flash=.25;game.shake=.32;audio.pickup();showCombatFeed("EMP PULSE // HOSTILE FIRE PURGED","gold");updateHud();
+  createShockwave(player.x,player.y,0x76e7e1,true);createShockwave(player.x,player.y,0xe8bd68,false);createEffectPuff(player.x,player.y,{z:.5,color:0xc7ffff,scale:.72,life:.58,opacity:.9,driftY:0,grow:2.2,additive:true});
+  game.flash=.38;game.shake=.48;audio.pickup();showCombatFeed(`EMP STRIKE // ${contactsHit} DISABLED • ${purgedShots} SHOTS PURGED`,"gold");
+  if(systemsDestroyed)showCombatFeed(`EMP CASCADE // ${systemsDestroyed} LIGHT SYSTEM${systemsDestroyed===1?"":"S"} DESTROYED`,"cyan");
+  if(game.pulseUses===1)showDialogue("NS","COMMANDER NYRA SOL","EMP confirmed. Their weapons are dark and their electronics are burning—move now!",2500);
+  updateHud();
 }
 
 function activateTactic(name) {
