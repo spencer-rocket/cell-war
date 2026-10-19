@@ -71,7 +71,7 @@ const DIFFICULTY = {
     incomingDamage: 1.18, enemyHealth: 1.28, enemyFire: .78, waveScale: 1.2, activeCap: 9,
     repairRate: 0, missileReload: 6, missileMax: 3, missileDamage: 16, revive: 0, shield: 0, artilleryCount: 7,
     autoFire: false, aimAssist: false, weaponBatteries: true, pilotHunters: true, cannonHeat: 1.18,
-    projectileSpeed: 1.18, projectileDamage: 1.12
+    projectileSpeed: 1.18, projectileDamage: 1.12, monsters: true
   }
 };
 
@@ -81,7 +81,7 @@ const DIFFICULTY_COPY = {
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Wraith Ace hunters, denser formations, limited repairs, and a weaker rescue protocol.",
   ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol.",
-  nightmare: "Wraith Aces and gun batteries together, lethal fire, larger waves, three missiles, and a seven-gun world-ship."
+  nightmare: "Voidfangs and Star Maws join Wraith Aces and gun batteries in the galaxy's deadliest fleet."
 };
 
 const TUTORIAL_LESSONS = [
@@ -377,6 +377,8 @@ function attachEnemySystems(enemy) {
     lancer:{engines:[-1.8,1.8],rear:4.65,length:1.35,radius:.23,muzzle:-5.15},
     battery:{engines:[-1.12,1.12],rear:2.18,length:.95,radius:.18,muzzle:-2.55},
     bulwark:{engines:[-4,-1.35,1.35,4],rear:7.65,length:1.75,radius:.3,muzzle:-8.65},
+    voidfang:{engines:[],rear:0,length:0,radius:.2,muzzle:-2.8},
+    starmaw:{engines:[],rear:0,length:0,radius:.32,muzzle:-4.45},
     boss:{engines:[-7.4,-3.7,0,3.7,7.4],rear:17.2,length:2.8,radius:.48,muzzle:-19.2}
   };
   const profile=profiles[enemy.type]||profiles.wraith;enemy.thrusters=[];enemy.muzzleFlash=0;enemy.recoil=0;enemy.previousX=enemy.x;enemy.damageFx=0;
@@ -434,7 +436,7 @@ function showBriefing(actIndex) {
     ui.briefingChapter.textContent="FLIGHT ACADEMY // 00";ui.briefingTitle.textContent="Voidbreaker Flight School";ui.briefingBody.textContent="Commander Nyra has isolated a safe training lane. Complete six short exercises covering flight, cannons, missiles, reactor power, EMP, and target selection before entering the war.";ui.briefingQuote.textContent="“Learn the ship here. Trust yourself out there.”";ui.briefing.classList.remove("hidden");ui.connection.textContent="TRAINING RELAY // SAFE LANE ONLINE";return;
   }
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
-  const modeWarning=game.difficulty==="nightmare"?" Nightmare warning: Wraith Ace hunters and heavy gun batteries attack together. Enemy rounds are faster and deadlier, and the world-ship carries seven active turrets.":game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
+  const modeWarning=game.difficulty==="nightmare"?" Nightmare warning: brick-built Voidfangs and Star Maws have awakened in the dead lanes. They hunt beside Wraith Aces and heavy gun batteries, and the world-ship carries seven active turrets.":game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
   ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+modeWarning; ui.briefingQuote.textContent=mission.quote;
   ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST BRICK STAR // CAPITAL BUILD DETECTED":"BRICK TACTICAL RELAY // ONLINE";
 }
@@ -454,7 +456,7 @@ function launchAct() {
   clearCombat();
   createFlightGrid();
   const mission=CAMPAIGN[game.act],tutorial=game.difficulty==="tutorial";
-  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0; game.pilotHunterCount=0;
+  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0; game.pilotHunterCount=0; game.nightmareMonsterCount=0;
   player.cannonHeat=Math.min(20,player.cannonHeat);player.cannonJammed=false;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
   player.ship.rotation.z=Math.PI; player.ship.position.set(player.x,player.y,.4); attachPlayerThrusters(player.ship);
@@ -465,7 +467,7 @@ function launchAct() {
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=tutorial?"TRAINING":mission.act; ui.objective.textContent=tutorial?"LEARN FLIGHT CONTROLS":mission.objective; ui.wave.textContent=tutorial?"FLIGHT ACADEMY // STEP 1":`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
   if(tutorial){game.tutorialStep=0;game.tutorialFlags={};setTutorialStep(0);showDialogue("NS","COMMANDER NYRA SOL","Welcome to the safe lane. I will walk you through every system, one step at a time.",3200);}else showDialogue(...mission.opening,3900);
-  showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");if(game.difficulty==="nightmare")showCombatFeed("NIGHTMARE THREAT // ACE WINGS + GUN BATTERIES","orange");updateHud();
+  showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");if(game.difficulty==="nightmare")showCombatFeed("NIGHTMARE THREAT // VOID MONSTERS AWAKENED","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -684,8 +686,8 @@ function guardingBulwark(enemy) {
 
 function counterLabel(enemy) {
   if(guardingBulwark(enemy))return "GUARDED";
-  if(enemy.type==="wraith")return "CANNON +";
-  if(enemy.type==="lancer"||enemy.type==="bulwark"||enemy.type==="battery")return "MISSILE +";
+  if(enemy.type==="wraith"||enemy.type==="voidfang")return "CANNON +";
+  if(enemy.type==="lancer"||enemy.type==="bulwark"||enemy.type==="battery"||enemy.type==="starmaw")return "MISSILE +";
   if(enemy.type==="warden")return "CANNON +";
   if(enemy.type==="boss"&&enemy.shieldHp>0)return "MISSILE +";
   return "HULL";
@@ -722,19 +724,51 @@ function createWeaponBatteryShip() {
   turret.position.set(0,-.18,1.05);group.add(turret);finishBrickStuds(group,studs);group.userData.batteryTurret=turret;group.userData.batteryMuzzles=muzzles;group.name="Ace_Weapon_Battery";combatLayer.add(group);return group;
 }
 
+function createNightmareMonster(type) {
+  const group=new THREE.Group(),studs=new Map(),tentacles=[],eyes=[],dark=0x15121b,purple=0x4e275f,flesh=0x8d2d66,acid=0x95ff4f,bone=0xd9d2a5;
+  if(type==="voidfang"){
+    addBrick(group,studs,{y:.7,w:2.45,l:4.9,h:1.05,color:dark,studs:[3,6]});
+    addBrick(group,studs,{y:-.55,z:.72,w:1.85,l:2.5,h:.72,color:purple,studs:[2,3]});
+    addBrick(group,studs,{y:2.75,z:.05,w:1.3,l:1.45,h:.74,color:flesh,studs:[2,2]});
+    for(const side of[-1,1]){
+      addBrick(group,studs,{x:side*1.22,y:-2.15,z:.12,w:.62,l:2.6,h:.55,color:flesh,studs:[1,3],rotation:side*.36});
+      addBrick(group,studs,{x:side*.68,y:-2.55,z:.54,w:.34,l:1.35,h:.4,color:bone,studs:[1,2],rotation:side*.18});
+      for(let index=0;index<3;index++){
+        const segment=new THREE.Mesh(brickBoxGeometry,brickMaterial(index===2?flesh:purple));segment.scale.set(.38,1.15-index*.16,.38);segment.position.set(side*(1.45+index*.62),1.25+index*.62,-.08);segment.rotation.z=side*(-.48-index*.18);segment.userData.baseRotation=segment.rotation.z;group.add(segment);tentacles.push(segment);
+      }
+    }
+    for(const x of[-.58,.58]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),new THREE.MeshBasicMaterial({color:acid}));eye.position.set(x,-1.35,.92);group.add(eye);eyes.push(eye);}
+  }else{
+    addBrick(group,studs,{y:.35,w:5.2,l:8.4,h:1.65,color:dark,studs:[6,9]});
+    addBrick(group,studs,{y:.25,z:1.25,w:4.15,l:5.5,h:1.2,color:purple,studs:[5,6]});
+    addBrick(group,studs,{y:-3.65,z:.42,w:4.55,l:1.15,h:.9,color:flesh,studs:[5,1]});
+    addBrick(group,studs,{y:-4.18,z:.32,w:3.15,l:.62,h:.62,color:dark,studs:[4,1]});
+    for(const x of[-1.12,-.38,.38,1.12])addBrick(group,studs,{x,y:-4.45,z:.66,w:.3,l:.82,h:.42,color:bone,studs:[1,1]});
+    for(const side of[-1,1]){
+      for(let arm=0;arm<2;arm++)for(let index=0;index<3;index++){
+        const segment=new THREE.Mesh(brickBoxGeometry,brickMaterial(index===2?flesh:purple));segment.scale.set(.62,1.5-index*.2,.55);segment.position.set(side*(2.75+index*.85),1.65-arm*2.25+index*.35,-.12);segment.rotation.z=side*(-.62-index*.13+(arm?-.12:.12));segment.userData.baseRotation=segment.rotation.z;group.add(segment);tentacles.push(segment);
+      }
+    }
+    for(const x of[-1.28,1.28]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.42,10,8),new THREE.MeshBasicMaterial({color:acid}));eye.position.set(x,-2.45,1.72);group.add(eye);eyes.push(eye);}
+  }
+  finishBrickStuds(group,studs);group.userData.monsterParts=tentacles;group.userData.monsterEyes=eyes;group.name=type==="voidfang"?"Nightmare_Voidfang":"Nightmare_Star_Maw";combatLayer.add(group);return group;
+}
+
 function spawnEnemy(type,x=-99,y=11.5) {
   const baseConfig={
     wraith:{kind:"Wraith",role:"INTERCEPTOR",scale:.46,hp:3,speed:3.65,worth:120,fire:2.25,radius:.68,attack:"single"},
     lancer:{kind:"Lancer",role:"MISSILE FRIGATE",scale:.29,hp:9,speed:2.15,worth:330,fire:1.65,radius:1.2,attack:"spread"},
     battery:{kind:"Reaper Battery",role:"HEAVY GUN PLATFORM",scale:.72,hp:18,speed:.72,worth:780,fire:1.95,radius:1.48,attack:"battery"},
     bulwark:{kind:"Bulwark",role:"ARTILLERY",scale:.17,hp:26,speed:.92,worth:950,fire:1.22,radius:2.02,attack:"artillery"},
+    voidfang:{kind:"Voidfang",role:"VOID PREDATOR",scale:.38,hp:8,speed:3.15,worth:440,fire:1.18,radius:.96,attack:"fang"},
+    starmaw:{kind:"Star Maw",role:"LIVING ARTILLERY",scale:.22,hp:24,speed:.84,worth:1050,fire:1.52,radius:2.15,attack:"acid"},
     warden:{kind:"Aegis Drone",role:"POINT DEFENSE",model:"Wraith",scale:.38,hp:7,speed:2.4,worth:420,fire:1.45,radius:.82,attack:"single"},
     boss:{kind:"Dreadnought",role:"WORLD-SHIP",scale:.21,hp:300,speed:.45,worth:7000,fire:.54,radius:3.75,attack:"carrier"}
   }[type];
   const config={...baseConfig,hp:Math.max(1,Math.ceil(baseConfig.hp*difficultySettings().enemyHealth))};
   const enemy={...config,maxHp:config.hp,type,x:x===-99?(-7.2+Math.random()*14.4):x,y,baseX:x===-99?0:x,age:0,fireTimer:1+Math.random(),phase:Math.random()*6.28,dead:false,hitPulse:0,shieldFlash:0,disabledTimer:0,empFx:0,summoned:new Set()};
   if(x===-99)enemy.baseX=enemy.x;
-  enemy.ship=type==="battery"?createWeaponBatteryShip():cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);if(type==="battery"){enemy.batteryTurret=enemy.ship.userData.batteryTurret;enemy.batteryMuzzles=enemy.ship.userData.batteryMuzzles;enemy.batteryFlash=0;}if(type==="bulwark")attachGuardAura(enemy);
+  enemy.ship=type==="battery"?createWeaponBatteryShip():type==="voidfang"||type==="starmaw"?createNightmareMonster(type):cloneShip(config.model||config.kind,config.scale);enemy.ship.scale.setScalar(config.scale*.08);enemy.ship.position.set(enemy.x,enemy.y,type==="boss"?.52:type==="bulwark"||type==="starmaw"?.38:.3);enemy.ship.rotation.x=type==="boss"?.03:0;attachEnemySystems(enemy);if(type==="battery"){enemy.batteryTurret=enemy.ship.userData.batteryTurret;enemy.batteryMuzzles=enemy.ship.userData.batteryMuzzles;enemy.batteryFlash=0;}if(type==="voidfang"||type==="starmaw"){enemy.monsterParts=enemy.ship.userData.monsterParts;enemy.monsterEyes=enemy.ship.userData.monsterEyes;}if(type==="bulwark")attachGuardAura(enemy);
   if(type==="boss")attachBossDefense(enemy);
   game.enemies.push(enemy);return enemy;
 }
@@ -784,6 +818,8 @@ function damageEnemy(enemy,amount,source="cannon") {
     return;
   }
   if(enemy.type==="wraith"){amount*=source==="cannon"?1.35:source==="missile"?.62:1;}
+  if(enemy.type==="voidfang"){amount*=source==="cannon"?1.25:source==="missile"?.72:1;}
+  if(enemy.type==="starmaw"){amount*=source==="missile"?1.5:source==="cannon"?.68:1;}
   if(enemy.type==="lancer"){amount*=source==="missile"?1.2:source==="cannon"?.9:1;}
   if(enemy.type==="battery"){amount*=source==="missile"?1.42:source==="cannon"?.78:1;}
   if(enemy.type==="bulwark"){amount*=source==="missile"?1.55:source==="cannon"?.62:1;}
@@ -799,16 +835,18 @@ function spawnWave(dt) {
   if(game.act===2){spawnEnemy("boss",0,13);game.spawned=1;game.spawnTimer=999;}
   else{
     let type="wraith";
+    const monsterLimit=game.act===0?2:3,monsterDue=difficultySettings().monsters&&game.nightmareMonsterCount<monsterLimit&&game.spawned>=4+game.nightmareMonsterCount*3;
     const batteryLimit=Math.ceil(targetCount/5),batteryDue=difficultySettings().weaponBatteries&&game.aceBatteryCount<batteryLimit&&game.spawned>=(game.aceBatteryCount+1)*2;
-    const hunterLimit=Math.ceil(targetCount/4),hunterDue=difficultySettings().pilotHunters&&game.pilotHunterCount<hunterLimit&&game.spawned>=(game.pilotHunterCount+1)*3-1,selectedHunter=!batteryDue&&hunterDue;
-    if(batteryDue){type="battery";game.aceBatteryCount+=1;}
+    const hunterLimit=Math.ceil(targetCount/4),hunterDue=difficultySettings().pilotHunters&&game.pilotHunterCount<hunterLimit&&game.spawned>=(game.pilotHunterCount+1)*3-1,selectedHunter=!monsterDue&&!batteryDue&&hunterDue;
+    if(monsterDue){type=game.nightmareMonsterCount%2===0?"voidfang":"starmaw";game.nightmareMonsterCount+=1;}
+    else if(batteryDue){type="battery";game.aceBatteryCount+=1;}
     else if(selectedHunter){type="wraith";game.pilotHunterCount+=1;}
     else if(game.act===0&&game.spawned===0)type="bulwark";
     else if(game.act===0){const roll=Math.random();type=roll<.55?"wraith":roll<.80?"lancer":"bulwark";}
     else{const roll=Math.random();type=roll<.34?"wraith":roll<.68?"lancer":"bulwark";}
-    const primary=spawnEnemy(type);if(selectedHunter){promotePilotHunter(primary);if(game.pilotHunterCount===1)showCombatFeed("WRAITH ACE WING // TWIN-SHOT HUNTERS","orange");}game.spawned+=1;
+    const primary=spawnEnemy(type);if(selectedHunter){promotePilotHunter(primary);if(game.pilotHunterCount===1)showCombatFeed("WRAITH ACE WING // TWIN-SHOT HUNTERS","orange");}if(type==="voidfang")showCombatFeed("VOIDFANG // VENOM DIVE INBOUND","orange");if(type==="starmaw")showCombatFeed("STAR MAW // LIVING ARTILLERY AWAKENED","orange");game.spawned+=1;
     if(type==="bulwark"&&game.spawned<targetCount&&game.enemies.filter((enemy)=>!enemy.dead).length<difficultySettings().activeCap){const side=primary.x>0?-1:1,escort=spawnEnemy("lancer",THREE.MathUtils.clamp(primary.x+side*2.35,-7.1,7.1),12.1);escort.formationLeader=primary;escort.formationOffsetX=side*2.35;escort.formationOffsetY=.62;game.spawned+=1;showCombatFeed("BULWARK FORMATION // FRIGATE GUARDED","orange");}
-    game.spawnTimer=(type==="bulwark"?1.15:type==="battery"?1.3:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
+    game.spawnTimer=(type==="bulwark"||type==="starmaw"?1.15:type==="battery"?1.3:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
   }
 }
 
@@ -836,20 +874,26 @@ function updateEnemy(enemy,dt) {
     if(enemy.type==="wraith"){
       enemy.y-=enemy.speed*moveDt*(1+Math.sin(enemy.age*2.7+enemy.phase)*.12);
       const hunterSweep=enemy.hunter?2.18:1.65,hunterFeint=enemy.hunter?.48:.22;enemy.x=enemy.baseX+Math.sin(enemy.age*(enemy.hunter?3.65:3.1)+enemy.phase)*hunterSweep+Math.sin(enemy.age*(enemy.hunter?8.6:7.2))*hunterFeint;
+    }else if(enemy.type==="voidfang"){
+      enemy.y-=enemy.speed*moveDt*(1+Math.sin(enemy.age*3.8+enemy.phase)*.18);enemy.x=enemy.baseX+Math.sin(enemy.age*4.25+enemy.phase)*2.35+Math.sin(enemy.age*9.2)*.42;
     }else if(enemy.type==="lancer"){
       enemy.y-=enemy.speed*moveDt;enemy.x=enemy.baseX+Math.sin(enemy.age*1.18+enemy.phase)*1.35;
+    }else if(enemy.type==="starmaw"){
+      enemy.y=Math.max(4.85,enemy.y-enemy.speed*moveDt);enemy.x=enemy.baseX+Math.sin(enemy.age*.72+enemy.phase)*1.12;
     }else{
       enemy.y=Math.max(5.2,enemy.y-enemy.speed*moveDt);enemy.x=enemy.baseX+Math.sin(enemy.age*.52+enemy.phase)*.72;
     }
     if(!disabled&&enemy.fireTimer<=0&&enemy.y<9.5){fireAtPlayer(enemy);enemy.fireTimer=(enemy.fire+Math.random()*.7)*difficultySettings().enemyFire;}
   }
   const lateralVelocity=(enemy.x-enemy.previousX)/Math.max(.001,dt);enemy.previousX=enemy.x;
-  enemy.ship.position.set(enemy.x,enemy.y+enemy.recoil,enemy.type==="boss"?.52:enemy.type==="bulwark"?.38:.3);
-  const bank=enemy.type==="wraith"?.28:enemy.type==="lancer"?.12:enemy.type==="bulwark"?.025:.018;
+  enemy.ship.position.set(enemy.x,enemy.y+enemy.recoil,enemy.type==="boss"?.52:enemy.type==="bulwark"||enemy.type==="starmaw"?.38:.3);
+  const bank=enemy.type==="voidfang"?.34:enemy.type==="wraith"?.28:enemy.type==="lancer"?.12:enemy.type==="starmaw"?.04:enemy.type==="bulwark"?.025:.018;
   const desiredBank=THREE.MathUtils.clamp(-lateralVelocity*.075,-bank,bank);enemy.ship.rotation.z=THREE.MathUtils.lerp(enemy.ship.rotation.z,desiredBank,Math.min(1,dt*7));
-  enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"?2.2:.7))*bank*.32;
+  enemy.ship.rotation.x=Math.sin(enemy.age*(enemy.type==="wraith"||enemy.type==="voidfang"?2.2:.7))*bank*.32;
   const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
-  enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
+  const monsterPulse=enemy.type==="voidfang"||enemy.type==="starmaw"?1+Math.sin(enemy.age*(enemy.type==="voidfang"?7.5:3.2))*.035:1;enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge)*monsterPulse);
+  if(enemy.monsterParts)enemy.monsterParts.forEach((part,index)=>{part.rotation.z=part.userData.baseRotation+Math.sin(enemy.age*(enemy.type==="voidfang"?5.4:2.8)+index*.9)*.16;});
+  if(enemy.monsterEyes)enemy.monsterEyes.forEach((eye,index)=>eye.scale.setScalar(.82+Math.sin(enemy.age*8+index*Math.PI)*.18));
   if(enemy.guardAura){enemy.guardAura.position.set(enemy.x,enemy.y,.08);enemy.guardAura.rotation.z+=dt*.18;const pulse=1+Math.sin(enemy.age*2.4)*.018+enemy.guardPulse*.45;enemy.guardAura.scale.setScalar(pulse);enemy.guardAura.children[0].material.opacity=.16+enemy.guardPulse*.52;enemy.guardAura.children[1].material.opacity=.08+enemy.guardPulse*.28;}
   if(enemy.hunterMark){enemy.hunterMark.position.set(enemy.x,enemy.y,.12);enemy.hunterMark.rotation.z-=dt*1.6;const pulse=1+Math.sin(enemy.age*8)*.06;enemy.hunterMark.scale.setScalar(pulse);}
   enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;if(enemy.hunter)flame.material.color.setHex(0xffa14d);});
@@ -878,6 +922,10 @@ function fireAtPlayer(enemy) {
     for(const offset of[-.22,0,.22]){const angle=base+offset;spawnEnemyBullet(enemy.x,enemy.y-enemy.radius*.42,Math.cos(angle)*5.4,Math.sin(angle)*5.4,.13,0xff395b,4.5);}
   }else if(enemy.attack==="hunter"){
     for(const offset of[-.07,.07]){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sign(offset)*.22,enemy.y-.38,Math.cos(angle)*7.1,Math.sin(angle)*7.1,.11,0xffa14d,5.5);}
+  }else if(enemy.attack==="fang"){
+    for(const offset of[-.11,.11]){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sign(offset)*.28,enemy.y-.42,Math.cos(angle)*7.25,Math.sin(angle)*7.25,.13,0x95ff4f,5.6);}
+  }else if(enemy.attack==="acid"){
+    for(const offset of[-.34,-.17,0,.17,.34]){const angle=base+offset;spawnEnemyBullet(enemy.x,enemy.y-enemy.radius*.5,Math.cos(angle)*4.45,Math.sin(angle)*4.45,.2,0x7dff3a,7.4);}
   }else if(enemy.attack==="artillery"){
     enemy.volley=(enemy.volley||0)+1;
     const artilleryCount=difficultySettings().artilleryCount,spread=artilleryCount===3?.24:artilleryCount===5?.36:.48;
@@ -922,7 +970,7 @@ function breachEnemy(enemy,damage) {
 
 function destroyEnemy(enemy) {
   if(enemy.dead)return;enemy.dead=true;game.kills+=1;game.combo=Math.min(9,game.combo+.28);game.comboTimer=2.5;game.score+=enemy.worth*Math.max(1,Math.floor(game.combo));
-  player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="bulwark"?24:enemy.type==="battery"?22:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
+  player.pulseCharge=Math.min(100,player.pulseCharge+(enemy.type==="starmaw"?26:enemy.type==="bulwark"?24:enemy.type==="battery"?22:enemy.type==="voidfang"?18:enemy.type==="lancer"?17:enemy.type==="warden"?14:12));
   createExplosion(enemy.x,enemy.y,enemy.type==="boss"?0xff391e:0xff4d5f,enemy.type==="boss");if(enemy.type!=="boss")createShockwave(enemy.x,enemy.y,0xff6446,false);removeEnemyVisuals(enemy);audio.explode(enemy.type==="boss");
   game.shake=enemy.type==="boss"?.72:.18;if(enemy.type!=="boss"&&Math.random()<.11)createPickup(enemy.x,enemy.y);
   showCombatFeed(`${enemy.kind.toUpperCase()} DESTROYED  +${enemy.worth}`,enemy.type==="boss"?"orange":"cyan");
@@ -945,7 +993,7 @@ function handleCollisions() {
   for(const bullet of game.bullets){if(bullet.life<=0)continue;for(const enemy of game.enemies){if(enemy.dead)continue;if(Math.hypot(bullet.x-enemy.x,bullet.y-enemy.y)<bullet.radius+enemy.radius){removeProjectile(bullet);damageEnemy(enemy,bullet.damage,"cannon");enemy.hitPulse=Math.min(.14,enemy.hitPulse+.045);createExplosion(bullet.x,bullet.y,enemy.type==="boss"&&enemy.shieldHp>0?0x58d9ff:0x76e7e1,false);if(enemy.hp<=0)destroyEnemy(enemy);break;}}}
   if(player.invulnerable<=0&&player.ship){
     for(const bullet of game.enemyBullets){if(bullet.life>0&&Math.hypot(bullet.x-player.x,bullet.y-player.y)<bullet.radius+player.radius){removeProjectile(bullet);damagePlayer(bullet.damage||6);break;}}
-    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){if(enemy.type==="boss"){damagePlayer(48);player.y=Math.max(-8.2,player.y-1.4);}else breachEnemy(enemy,enemy.type==="bulwark"?36:enemy.type==="battery"?30:enemy.type==="lancer"?28:20);break;}}
+    for(const enemy of game.enemies){if(!enemy.dead&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<enemy.radius+player.radius){if(enemy.type==="boss"){damagePlayer(48);player.y=Math.max(-8.2,player.y-1.4);}else breachEnemy(enemy,enemy.type==="starmaw"?40:enemy.type==="bulwark"?36:enemy.type==="battery"?30:enemy.type==="lancer"?28:enemy.type==="voidfang"?24:20);break;}}
   }
   for(const pickup of game.pickups){if(!pickup.dead&&Math.hypot(pickup.x-player.x,pickup.y-player.y)<.8){pickup.dead=true;combatLayer.remove(pickup.mesh);player.health=Math.min(player.maxHealth,player.health+18);game.score+=250;audio.pickup();showCombatFeed("SALVAGE RECOVERED  +18 HULL","gold");}}
 }
@@ -1018,13 +1066,15 @@ function update(dt) {
 }
 
 function updateThreatScanner() {
-  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,hunter:0,lancer:0,battery:0,bulwark:0,warden:0,boss:0};
+  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,hunter:0,lancer:0,battery:0,bulwark:0,voidfang:0,starmaw:0,warden:0,boss:0};
   active.forEach((enemy)=>{if(enemy.hunter)counts.hunter+=1;else if(enemy.type in counts)counts[enemy.type]+=1;});
   if(!active.length){ui.threatSummary.textContent=game.mode==="playing"?"NEXT FORMATION INBOUND":"SECTOR CLEAR";ui.counterHint.textContent=game.mode==="playing"?"HOLD FIRE // RECHARGE MISSILES":"SCANNING FOR BRICK SIGNATURES";return;}
-  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.hunter)contacts.push(`ACE${counts.hunter}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.battery)contacts.push(`GUN${counts.battery}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
+  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.hunter)contacts.push(`ACE${counts.hunter}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.battery)contacts.push(`GUN${counts.battery}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.voidfang)contacts.push(`FANG${counts.voidfang}`);if(counts.starmaw)contacts.push(`MAW${counts.starmaw}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
   ui.threatSummary.textContent=`${active.length} CONTACT${active.length===1?"":"S"} // ${contacts.join(" ")}`;
   const boss=active.find((enemy)=>enemy.type==="boss");
   if(boss)ui.counterHint.textContent=boss.shieldHp>0?"MISSILES BREAK AEGIS // EMP STOPS VOLLEYS":"CORE EXPOSED // ROUTE POWER TO WEAPONS";
+  else if(counts.starmaw)ui.counterHint.textContent="STAR MAW ACID FAN // MISSILE THE CREATURE";
+  else if(counts.voidfang)ui.counterHint.textContent="VOIDFANG DIVES // CANNON THROUGH THE WEAVE";
   else if(counts.battery)ui.counterHint.textContent="EMP GUN BATTERIES // MISSILE THE PLATFORM";
   else if(counts.hunter)ui.counterHint.textContent="WRAITH ACES FLANK // CANNON THROUGH THE FEINT";
   else if(counts.bulwark)ui.counterHint.textContent="MISSILES ON BULWARK // ESCORTS ARE GUARDED";
