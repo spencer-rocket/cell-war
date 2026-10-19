@@ -339,6 +339,16 @@ blockquote { margin: 25px 0 30px; padding-left: 18px; border-left: 1px solid var
 .threat-scanner b { margin-top: 4px; color: var(--paper); font: 700 9px var(--display); letter-spacing: .1em; }
 .threat-scanner small { margin-top: 3px; color: var(--orange); font: 600 7px/1.35 var(--display); letter-spacing: .08em; }
 
+.tutorial-panel { position: absolute; z-index: 12; left: 50%; bottom: 36px; width: min(500px, calc(100% - 84px)); padding: 17px 20px; transform: translateX(-50%); text-align: center; pointer-events: none; border: 1px solid rgba(118,231,225,.46); background: rgba(6,14,21,.92); box-shadow: 0 0 28px rgba(62,196,211,.15); backdrop-filter: blur(12px); transition: opacity .22s, transform .22s; }
+.tutorial-panel.hidden { opacity: 0; transform: translate(-50%, 10px); }
+.tutorial-panel h3 { margin: 6px 0; text-transform: uppercase; font: 700 18px var(--display); letter-spacing: .08em; }
+.tutorial-panel p { margin: 0 auto; max-width: 420px; color: #aebdc1; font-size: 11px; line-height: 1.5; }
+.tutorial-key { display: inline-block; margin-top: 11px; padding: 6px 10px; color: var(--ink); background: var(--cyan); font: 700 9px var(--display); letter-spacing: .13em; }
+.tutorial-panel .primary-button { margin-top: 13px; pointer-events: auto; }
+.tutorial-step { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; margin-bottom: 10px; color: var(--gold); font: 700 8px var(--display); letter-spacing: .14em; }
+.tutorial-step > i { display: block; height: 4px; overflow: hidden; background: rgba(255,255,255,.1); }
+.tutorial-step > i b { display: block; width: 16.66%; height: 100%; background: linear-gradient(90deg,var(--gold),var(--cyan)); transition: width .25s; }
+
 .combat-feed { position: absolute; z-index: 9; left: 42px; bottom: 42px; display: grid; gap: 5px; pointer-events: none; }
 .combat-feed > div { padding: 7px 10px; color: var(--cyan); border-left: 1px solid currentColor; background: linear-gradient(90deg, rgba(5,13,18,.82), transparent); font: 600 8px var(--display); letter-spacing: .14em; opacity: 0; transform: translateX(-8px); transition: opacity .2s, transform .2s; }
 .combat-feed > div.active { opacity: 1; transform: translateX(0); }
@@ -573,6 +583,7 @@ kbd { min-width: 32px; min-height: 25px; border: 3px solid #0e5d68; border-radiu
   .save-note { display: none; }
   .difficulty-picker { flex-wrap: wrap; }
   .difficulty-picker small { flex-basis: 100%; margin: 2px 0 0; }
+  .tutorial-panel { bottom: 90px; width: calc(100% - 34px); padding: 14px; }
   .transmission-card { left: 24px; width: calc(100vw - 72px); bottom: 26px; }
   .transmission-card p { font-size: 10px; }
   .hud { inset: 18px 20px auto; grid-template-columns: 1fr 1fr; }

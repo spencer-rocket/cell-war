@@ -42,6 +42,11 @@ const CAMPAIGN = [
 ];
 
 const DIFFICULTY = {
+  tutorial: {
+    incomingDamage: .1, enemyHealth: .58, enemyFire: 2.2, waveScale: .35, activeCap: 3,
+    repairRate: 12, missileReload: 1.5, missileMax: 9, missileDamage: 32, revive: 1, shield: 80, artilleryCount: 3,
+    autoFire: false, aimAssist: true, cannonHeat: .48
+  },
   cadet: {
     incomingDamage: .24, enemyHealth: .64, enemyFire: 1.72, waveScale: .5, activeCap: 3,
     repairRate: 6, missileReload: 2.2, missileMax: 10, missileDamage: 29, revive: .78, shield: 55, artilleryCount: 3,
@@ -65,11 +70,21 @@ const DIFFICULTY = {
 };
 
 const DIFFICULTY_COPY = {
+  tutorial: "Guided six-step flight school with safe training targets and live control prompts.",
   cadet: "Aim assistance, strong repairs, extra missiles, and fewer enemies. You still fire.",
   story: "Forgiving combat, passive repairs, and a second chance.",
   pilot: "Wraith Ace hunters, denser formations, limited repairs, and a weaker rescue protocol.",
   ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol."
 };
+
+const TUTORIAL_LESSONS = [
+  {title:"Flight controls",text:"Move the interceptor in any direction. Try both horizontal and vertical movement.",key:"WASD / ARROWS",objective:"MOVE THE INTERCEPTOR"},
+  {title:"Controlled cannon fire",text:"Destroy the training drone with short cannon bursts. Watch the cannon-heat meter.",key:"SPACE",objective:"DESTROY THE TRAINING DRONE"},
+  {title:"Lock-on missiles",text:"The armored target is already locked. Launch a missile to break it quickly.",key:"M / SHIFT",objective:"LAUNCH A LOCK-ON MISSILE"},
+  {title:"Reactor power",text:"Reroute power to Weapons, Shields, or Engines. Press the same key again to return to Balanced.",key:"1 / 2 / 3",objective:"REROUTE REACTOR POWER"},
+  {title:"EMP strike",text:"The training wing is preparing a simulated attack. Trigger EMP to disable and damage every contact.",key:"4",objective:"TRIGGER THE EMP STRIKE"},
+  {title:"Priority targeting",text:"Cycle between the remaining targets before choosing what to attack next.",key:"Q / E",objective:"CYCLE PRIORITY TARGETS"}
+];
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $("#gameCanvas");
@@ -90,6 +105,7 @@ const ui = {
   flightReticle: $("#flightReticle"), thrustLabel: $("#thrustLabel"), proximityWarning: $("#proximityWarning"),
   energyValue: $("#energyValue"), energyBar: $("#energyBar"), cannonHeatValue: $("#cannonHeatValue"), cannonHeatBar: $("#cannonHeatBar"), tacticalControls: $("#tacticalControls"),
   threatSummary: $("#threatSummary"), counterHint: $("#counterHint"), pulseStatus: $("#pulseStatus"),
+  tutorialPanel: $("#tutorialPanel"), tutorialProgress: $("#tutorialProgress"), tutorialProgressBar: $("#tutorialProgressBar"), tutorialTitle: $("#tutorialTitle"), tutorialText: $("#tutorialText"), tutorialKey: $("#tutorialKey"), tutorialContinue: $("#tutorialContinueButton"),
   tacticButtons: [...document.querySelectorAll("[data-tactic]")]
 };
 
@@ -121,7 +137,8 @@ const game = {
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
-  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0, pilotHunterCount: 0, pulseUses: 0
+  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0, pilotHunterCount: 0, pulseUses: 0,
+  tutorialStep: -1, tutorialTarget: null, tutorialTargets: [], tutorialFlags: {}
 };
 
 const player = {
@@ -399,13 +416,16 @@ function setFlightInterface(active) {
 
 function returnToTitle() {
   clearTimeout(game.dialogueTimer);game.mode="title";game.paused=false;game.pausedByModal=false;game.keys.clear();game.touch=false;game.forwardSpeed=7.2;game.flash=0;game.shake=0;
-  clearCombat();hideScreens();ui.hud.classList.add("hidden");ui.dialogue.classList.add("hidden");ui.pause.classList.add("hidden");ui.modal.classList.add("hidden");ui.missileButton.classList.add("hidden");ui.touchHint.classList.add("hidden");setFlightInterface(false);
+  clearCombat();hideScreens();ui.hud.classList.add("hidden");ui.dialogue.classList.add("hidden");ui.pause.classList.add("hidden");ui.modal.classList.add("hidden");ui.missileButton.classList.add("hidden");ui.touchHint.classList.add("hidden");ui.tutorialPanel.classList.add("hidden");setFlightInterface(false);
   ui.keyArt.classList.remove("hidden");ui.title.classList.remove("hidden");ui.damageVignette.style.opacity="0";canvas.style.filter="none";ui.connection.textContent="BRICK SPACE RELAY // ONLINE";camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
 }
 
 function showBriefing(actIndex) {
   game.mode="briefing"; hideScreens(); ui.hud.classList.add("hidden"); ui.dialogue.classList.add("hidden"); ui.keyArt.classList.add("hidden"); ui.missileButton.classList.add("hidden"); setFlightInterface(false);
   const mission=CAMPAIGN[actIndex];
+  if(game.difficulty==="tutorial"){
+    ui.briefingChapter.textContent="FLIGHT ACADEMY // 00";ui.briefingTitle.textContent="Voidbreaker Flight School";ui.briefingBody.textContent="Commander Nyra has isolated a safe training lane. Complete six short exercises covering flight, cannons, missiles, reactor power, EMP, and target selection before entering the war.";ui.briefingQuote.textContent="“Learn the ship here. Trust yourself out there.”";ui.briefing.classList.remove("hidden");ui.connection.textContent="TRAINING RELAY // SAFE LANE ONLINE";return;
+  }
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
   const modeWarning=game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
   ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+modeWarning; ui.briefingQuote.textContent=mission.quote;
@@ -416,8 +436,9 @@ function resetGame() {
   if (!game.ready) return;
   ensureFleetLoading();
   clearCombat();
+  ui.tutorialPanel.classList.add("hidden");ui.tutorialContinue.classList.add("hidden");
   const difficulty=difficultySettings();
-  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0,pulseUses:0 });
+  Object.assign(game,{ mode:"briefing",paused:false,act:0,score:0,kills:0,combo:1,comboTimer:0,elapsed:0,choices:[],spawned:0,waveClearedAt:0,reviveUsed:false,forwardSpeed:7.2,powerMode:"balanced",reactorHeat:0,powerSwitchCooldown:0,pulseUses:0,tutorialStep:-1,tutorialTarget:null,tutorialTargets:[],tutorialFlags:{} });
   Object.assign(player,{ x:0,y:-7.2,health:100,maxHealth:100,shield:difficulty.shield,weaponLevel:1,cooldown:0,drones:false,invulnerable:0,missiles:difficulty.missileMax,maxMissiles:difficulty.missileMax,missileCooldown:0,missileReload:0,target:null,lastHit:-999,pulseCharge:100,cannonHeat:0,cannonJammed:false,lastCannonShot:-999 });
   updateHud(); showBriefing(0);
 }
@@ -425,18 +446,19 @@ function resetGame() {
 function launchAct() {
   clearCombat();
   createFlightGrid();
-  const mission=CAMPAIGN[game.act];
+  const mission=CAMPAIGN[game.act],tutorial=game.difficulty==="tutorial";
   game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0; game.pilotHunterCount=0;
   player.cannonHeat=Math.min(20,player.cannonHeat);player.cannonJammed=false;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
   player.ship.rotation.z=Math.PI; player.ship.position.set(player.x,player.y,.4); attachPlayerThrusters(player.ship);
   camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
-  hideScreens(); ui.keyArt.classList.add("hidden"); ui.hud.classList.remove("hidden");
+  hideScreens(); ui.keyArt.classList.add("hidden"); ui.hud.classList.remove("hidden");ui.tutorialPanel.classList.toggle("hidden",!tutorial);ui.tutorialContinue.classList.add("hidden");
   setFlightInterface(true);
   ui.missileButton.classList.remove("hidden");
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
-  ui.act.textContent=mission.act; ui.objective.textContent=mission.objective; ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
-  showDialogue(...mission.opening,3900);showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
+  ui.act.textContent=tutorial?"TRAINING":mission.act; ui.objective.textContent=tutorial?"LEARN FLIGHT CONTROLS":mission.objective; ui.wave.textContent=tutorial?"FLIGHT ACADEMY // STEP 1":`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
+  if(tutorial){game.tutorialStep=0;game.tutorialFlags={};setTutorialStep(0);showDialogue("NS","COMMANDER NYRA SOL","Welcome to the safe lane. I will walk you through every system, one step at a time.",3200);}else showDialogue(...mission.opening,3900);
+  showCombatFeed("CANNON LINK // CONTROLLED BURSTS STAY ACCURATE","gold");if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -451,6 +473,38 @@ function showCombatFeed(text,tone="cyan") {
   while(ui.combatFeed.children.length>3)ui.combatFeed.lastElementChild.remove();
   requestAnimationFrame(()=>entry.classList.add("active"));
   setTimeout(()=>{entry.classList.remove("active");setTimeout(()=>entry.remove(),220);},1800);
+}
+
+function spawnTrainingTarget(type,x=0,y=7.2,label="TRAINING DRONE") {
+  const enemy=spawnEnemy(type,x,y);enemy.training=true;enemy.speed=0;enemy.fireTimer=999;enemy.role=label;enemy.disabledTimer=0;enemy.worth=0;game.tutorialTargets.push(enemy);return enemy;
+}
+
+function setTutorialStep(step) {
+  if(game.difficulty!=="tutorial")return;
+  if(step>=TUTORIAL_LESSONS.length){completeTutorial();return;}
+  game.tutorialStep=step;const lesson=TUTORIAL_LESSONS[step],flag=["moved","fired","missile","power","pulse","cycled"][step];game.tutorialFlags[flag]=false;ui.tutorialProgress.textContent=`STEP ${step+1} / ${TUTORIAL_LESSONS.length}`;ui.tutorialProgressBar.style.width=`${(step+1)/TUTORIAL_LESSONS.length*100}%`;ui.tutorialTitle.textContent=lesson.title;ui.tutorialText.textContent=lesson.text;ui.tutorialKey.textContent=lesson.key;ui.objective.textContent=lesson.objective;ui.wave.textContent=`FLIGHT ACADEMY // STEP ${step+1}`;
+  if(step===1){game.tutorialTarget=spawnTrainingTarget("wraith",0,6.8,"TRAINING DRONE");showCombatFeed("TRAINING DRONE // CANNONS ONLY","cyan");}
+  if(step===2){game.tutorialTarget=spawnTrainingTarget("lancer",0,7.2,"ARMORED TARGET");player.missiles=Math.max(1,player.missiles);showCombatFeed("MISSILE LOCK // ARMORED TARGET","gold");}
+  if(step===4){player.pulseCharge=100;game.tutorialTarget=spawnTrainingTarget("lancer",0,7.3,"SIMULATED ATTACKER");spawnTrainingTarget("wraith",-3,6.2,"SIMULATED ATTACKER");spawnTrainingTarget("wraith",3,6.2,"SIMULATED ATTACKER");for(const x of[-2,0,2])spawnEnemyBullet(x,3.8,0,-2.2,.14,0xff395b,0);showCombatFeed("SIMULATED VOLLEY // EMP READY","orange");}
+  if(step===5){const active=game.enemies.filter((enemy)=>!enemy.dead);if(active.length<2){spawnTrainingTarget("wraith",-2.4,6.4,"TARGET ALPHA");spawnTrainingTarget("lancer",2.4,7.1,"TARGET BETA");}showCombatFeed("MULTIPLE CONTACTS // CYCLE TARGET","cyan");}
+  updateHud();
+}
+
+function updateTutorial() {
+  if(game.difficulty!=="tutorial"||game.mode!=="playing")return;
+  const step=game.tutorialStep,flags=game.tutorialFlags;
+  if(step===0&&flags.moved)setTutorialStep(1);
+  else if(step===1&&flags.fired&&game.tutorialTarget?.dead)setTutorialStep(2);
+  else if(step===2&&flags.missile&&game.tutorialTarget?.dead)setTutorialStep(3);
+  else if(step===3&&flags.power)setTutorialStep(4);
+  else if(step===4&&flags.pulse)setTutorialStep(5);
+  else if(step===5&&flags.cycled)completeTutorial();
+}
+
+function completeTutorial() {
+  if(game.mode==="tutorial-complete")return;game.mode="tutorial-complete";game.keys.clear();game.touch=false;
+  game.enemyBullets.forEach((bullet)=>combatLayer.remove(bullet.mesh));game.enemyBullets=[];game.enemies.forEach((enemy)=>{if(!enemy.dead)removeEnemyVisuals(enemy);});game.enemies=[];player.target=null;
+  ui.tutorialProgress.textContent="TRAINING COMPLETE";ui.tutorialProgressBar.style.width="100%";ui.tutorialTitle.textContent="Cleared for combat";ui.tutorialText.textContent="You completed flight, weapons, missile, reactor, EMP, and targeting exercises. Commander Nyra has prepared the Cadet campaign.";ui.tutorialKey.textContent="ALL SYSTEMS QUALIFIED";ui.tutorialContinue.classList.remove("hidden");ui.objective.textContent="TRAINING COMPLETE";ui.wave.textContent="FLIGHT ACADEMY // GRADUATED";ui.enemyCountLabel.textContent="6 / 6 LESSONS COMPLETE";showCombatFeed("FLIGHT ACADEMY // QUALIFIED","gold");showDialogue("NS","COMMANDER NYRA SOL","You know the ship. Now take that confidence to the last star.",3200);updateHud();
 }
 
 function showChoice() {
@@ -499,6 +553,7 @@ function createLaser(color=0x76e7e1, enemy=false) {
 
 function shoot() {
   if(!player.ship||player.cannonJammed)return;
+  if(game.difficulty==="tutorial"&&game.tutorialStep===1)game.tutorialFlags.fired=true;
   const level=Math.min(player.weaponLevel,5), count=level, spread=.28,profile=powerProfile(),assisted=difficultySettings().aimAssist;
   const heatRatio=player.cannonHeat/100,bloom=Math.pow(Math.max(0,(player.cannonHeat-28)/72),1.25),damageEfficiency=player.cannonHeat<26?1.18:player.cannonHeat>70?THREE.MathUtils.lerp(1,.68,(player.cannonHeat-70)/30):1;
   for(let i=0;i<count;i++){
@@ -530,13 +585,14 @@ function cycleTarget(direction=1) {
   if(!candidates.length){player.target=null;showCombatFeed("NO HOSTILE TARGETS IN ARC","gold");return;}
   const current=candidates.indexOf(player.target),next=current<0?0:(current+direction+candidates.length)%candidates.length;
   player.target=candidates[next];
+  if(game.difficulty==="tutorial"&&game.tutorialStep===5)game.tutorialFlags.cycled=true;
   showCombatFeed(`PRIORITY TARGET // ${player.target.kind.toUpperCase()} ${player.target.role}`,"cyan");updateTargetLock();updateHud();
 }
 
 function activatePulse() {
   if(game.mode!=="playing")return;
   if(player.pulseCharge<100){showCombatFeed(`EMP CHARGING // ${Math.floor(player.pulseCharge)}%`,"gold");return;}
-  player.pulseCharge=0;game.pulseUses+=1;
+  player.pulseCharge=0;game.pulseUses+=1;if(game.difficulty==="tutorial"&&game.tutorialStep===4)game.tutorialFlags.pulse=true;
   const purgedShots=game.enemyBullets.length;game.enemyBullets.forEach((bullet)=>{createEffectPuff(bullet.x,bullet.y,{z:.3,color:0x76e7e1,scale:.11,life:.28,opacity:.66,driftY:0,grow:1.8,additive:true});combatLayer.remove(bullet.mesh);});game.enemyBullets=[];
   let contactsHit=0,systemsDestroyed=0;
   game.enemies.forEach((enemy)=>{
@@ -562,6 +618,7 @@ function activateTactic(name) {
   if(game.mode!=="playing"||!POWER_PROFILES[name])return;
   if(game.powerSwitchCooldown>0){showCombatFeed(`REACTOR BUSY // ${game.powerSwitchCooldown.toFixed(1)}s`,"gold");return;}
   game.powerMode=game.powerMode===name?"balanced":name;game.powerSwitchCooldown=1.2;
+  if(game.difficulty==="tutorial"&&game.tutorialStep===3&&["weapons","shields","engines"].includes(name))game.tutorialFlags.power=true;
   const copy={balanced:"OUTPUT NORMALIZED",weapons:"CANNONS AMPLIFIED // SHIELDS EXPOSED",shields:"SHIELD REGEN // WEAPONS REDUCED",engines:"EVASIVE THRUST // WEAPONS REDUCED"}[game.powerMode];
   showCombatFeed(`REACTOR // ${copy}`,game.powerMode==="weapons"?"orange":"cyan");audio.pickup();updateHud();
 }
@@ -590,6 +647,7 @@ function launchMissile() {
   const side=player.missiles%2===0?-1:1,mesh=createMissileMesh(),x=player.x+side*.52,y=player.y+.16;
   mesh.position.set(x,y,.72);combatLayer.add(mesh);game.missiles.push({mesh,x,y,vx:side*2.1,vy:5.2,speed:9.5,target,damage:difficultySettings().missileDamage*powerProfile().missile,splash:2.0,life:5.5,trailTimer:0});
   player.missiles-=1;player.missileCooldown=.72;player.missileReload=0;audio.missile();game.shake=.12;updateHud();
+  if(game.difficulty==="tutorial"&&game.tutorialStep===2)game.tutorialFlags.missile=true;
 }
 
 function detonateMissile(missile) {
@@ -891,6 +949,7 @@ function updateTactics(dt) {
 function updatePlayer(dt) {
   let dx=0,dy=0;const profile=powerProfile(),accelerating=game.keys.has("ArrowUp")||game.keys.has("KeyW"),braking=game.keys.has("ArrowDown")||game.keys.has("KeyS");if(game.keys.has("ArrowLeft")||game.keys.has("KeyA"))dx--;if(game.keys.has("ArrowRight")||game.keys.has("KeyD"))dx++;if(accelerating)dy++;if(braking)dy--;
   const length=Math.hypot(dx,dy)||1;game.moveX=THREE.MathUtils.lerp(game.moveX,dx/length,.15);game.moveY=THREE.MathUtils.lerp(game.moveY,dy/length,.15);
+  if(game.difficulty==="tutorial"&&(dx||dy))game.tutorialFlags.moved=true;
   player.x+=dx/length*player.speed*profile.speed*dt;player.y+=dy/length*player.speed*.68*profile.speed*dt;player.x=THREE.MathUtils.clamp(player.x,-8.1,8.1);player.y=THREE.MathUtils.clamp(player.y,-8.2,1.8);
   let speedTarget=(7.2+(player.y+7.2)*.35)*profile.speed;if(accelerating)speedTarget+=2.4*profile.speed;if(braking)speedTarget-=2.8;speedTarget=THREE.MathUtils.clamp(speedTarget,3.6,14.8);game.forwardSpeed=THREE.MathUtils.lerp(game.forwardSpeed,speedTarget,Math.min(1,dt*2.6));
   player.weaponFlash=Math.max(0,player.weaponFlash-dt);player.recoil=Math.max(0,player.recoil-dt*.9);
@@ -935,7 +994,7 @@ function update(dt) {
   if(player.cannonJammed&&!triggerDown&&player.cannonHeat<=34){player.cannonJammed=false;showCombatFeed("CANNONS RESET // BURST FIRE RESTORED","cyan");audio.pickup();}
   if(difficultySettings().repairRate>0&&game.elapsed-player.lastHit>4.5&&player.health<player.maxHealth)player.health=Math.min(player.maxHealth,player.health+difficultySettings().repairRate*dt);
   if(player.missiles<player.maxMissiles){player.missileReload+=dt;if(player.missileReload>=difficultySettings().missileReload){player.missiles+=1;player.missileReload=0;audio.pickup();}}else player.missileReload=0;
-  updatePlayer(dt);updateChaseCamera(dt);if(triggerDown&&player.cooldown<=0&&!player.cannonJammed)shoot();spawnWave(dt);
+  updatePlayer(dt);updateChaseCamera(dt);if(triggerDown&&player.cooldown<=0&&!player.cannonJammed)shoot();if(game.difficulty==="tutorial")updateTutorial();else spawnWave(dt);
   game.bullets.forEach((b)=>{if(difficultySettings().aimAssist){if(!b.assistTarget||b.assistTarget.dead)b.assistTarget=acquireTarget(b.x,b.y);if(b.assistTarget){const desiredVx=THREE.MathUtils.clamp((b.assistTarget.x-b.x)*2.25,-4.8,4.8);b.vx=THREE.MathUtils.lerp(b.vx,desiredVx,Math.min(1,dt*6.5));}}b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.enemyBullets.forEach((b)=>{b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.mesh.position.set(b.x,b.y,.25);b.mesh.rotation.z=Math.atan2(-b.vx,b.vy);});
   game.pickups.forEach((p)=>{p.y-=1.15*dt;p.phase+=dt*3;p.mesh.position.y=p.y;p.mesh.rotation.set(p.phase,p.phase*.7,p.phase*.45);});
@@ -945,7 +1004,7 @@ function update(dt) {
   game.pickups=game.pickups.filter((p)=>{if(p.dead||p.y<-10){combatLayer.remove(p.mesh);return false;}return true;});
   game.enemies=game.enemies.filter((enemy)=>{if(enemy.dead)return false;if(enemy.y<-12){breachEnemy(enemy,enemy.type==="bulwark"?18:enemy.type==="battery"?16:enemy.type==="lancer"?13:8);return false;}return true;});
   if(flightGrid){flightGrid.position.y-=dt*game.forwardSpeed*.33;if(flightGrid.position.y<-2)flightGrid.position.y+=2;}
-  game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);checkWaveClear();updateHud();
+  game.flash=Math.max(0,game.flash-dt*2.6);game.shake=Math.max(0,game.shake-dt*1.5);if(game.difficulty!=="tutorial")checkWaveClear();updateHud();
 }
 
 function updateThreatScanner() {
@@ -973,7 +1032,8 @@ function updateHud() {
   ui.targetReadout.classList.toggle("hidden",!locked);if(locked){const shielded=player.target.type==="boss"&&player.target.shieldHp>0,targetPct=Math.max(0,(shielded?player.target.shieldHp/player.target.maxShield:player.target.hp/player.target.maxHp)*100),counter=counterLabel(player.target);ui.targetName.textContent=`${player.target.kind.toUpperCase()} // ${player.target.role}`;ui.targetHealth.textContent=`${counter} ${Math.ceil(targetPct)}%`;ui.targetHealthBar.style.width=`${targetPct}%`;ui.targetHealthBar.style.background=counter==="GUARDED"?"#e8bd68":shielded?"#58d9ff":"#ff6a3d";}
   ui.tacticButtons.forEach((button)=>{const name=button.dataset.tactic,active=name===game.powerMode,pulseReady=name==="pulse"&&player.pulseCharge>=100;button.classList.toggle("active",active);button.classList.toggle("ready",pulseReady);button.disabled=game.mode!=="playing"||(name==="cycle"&&!game.enemies.some((enemy)=>!enemy.dead))||(!["cycle","pulse"].includes(name)&&game.powerSwitchCooldown>0);const value=button.querySelector("small");if(value)value.textContent=name==="cycle"?"FREE":name==="pulse"?(pulseReady?"READY":`${Math.floor(player.pulseCharge)}%`):active?"ONLINE":name==="weapons"?"+DMG":name==="shields"?"REGEN":"+SPEED";});
   const boss=game.enemies.find((enemy)=>enemy.type==="boss"&&!enemy.dead),targetCount=waveTarget(),active=game.enemies.filter((enemy)=>!enemy.dead).length;
-  if(boss){const shielded=boss.shieldHp>0,bossPct=Math.max(0,(shielded?boss.shieldHp/boss.maxShield:boss.hp/boss.maxHp)*100);ui.wave.textContent=`WORLD-SHIP ${shielded?"AEGIS SHIELD":"CORE"} ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${Math.max(0,active-1)} DEFENSE UNIT${active-1===1?"":"S"} ACTIVE`;}
+  if(game.difficulty==="tutorial"){const completed=game.mode==="tutorial-complete"?TUTORIAL_LESSONS.length:Math.max(0,game.tutorialStep);ui.wave.textContent=game.mode==="tutorial-complete"?"FLIGHT ACADEMY // GRADUATED":`FLIGHT ACADEMY // STEP ${game.tutorialStep+1}`;ui.waveProgressBar.style.width=`${completed/TUTORIAL_LESSONS.length*100}%`;ui.enemyCountLabel.textContent=`${completed} / ${TUTORIAL_LESSONS.length} LESSONS COMPLETE`;}
+  else if(boss){const shielded=boss.shieldHp>0,bossPct=Math.max(0,(shielded?boss.shieldHp/boss.maxShield:boss.hp/boss.maxHp)*100);ui.wave.textContent=`WORLD-SHIP ${shielded?"AEGIS SHIELD":"CORE"} ${Math.ceil(bossPct)}%`;ui.waveProgressBar.style.width=`${100-bossPct}%`;ui.enemyCountLabel.textContent=`${Math.max(0,active-1)} DEFENSE UNIT${active-1===1?"":"S"} ACTIVE`;}
   else{const cleared=Math.max(0,Math.min(targetCount,game.spawned-active));ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length} // ${game.difficulty.toUpperCase()}`;ui.waveProgressBar.style.width=`${cleared/targetCount*100}%`;ui.enemyCountLabel.textContent=`${cleared} / ${targetCount} HOSTILES CLEARED`;}
   const thrustPct=Math.round(THREE.MathUtils.clamp((game.forwardSpeed-4.2)/7.4*100,0,100)),thrustMode=game.forwardSpeed>9.4?"BOOST":game.forwardSpeed<5.8?"BRAKE":"CRUISE";ui.thrustLabel.textContent=`${thrustMode} // ${thrustPct}%`;
   updateThreatScanner();
@@ -1011,6 +1071,7 @@ canvas.addEventListener("pointerup",(event)=>{if(canvas.hasPointerCapture(event.
 canvas.addEventListener("pointercancel",()=>{game.touch=false;});
 
 ui.begin.addEventListener("click",resetGame);$("#launchButton").addEventListener("click",launchAct);$("#replayButton").addEventListener("click",resetGame);$("#soundButton").addEventListener("click",()=>audio.toggle());
+ui.tutorialContinue.addEventListener("click",()=>{setDifficulty("cadet");resetGame();});
 $("#pauseResumeButton").addEventListener("click",togglePause);$("#pauseTitleButton").addEventListener("click",returnToTitle);$("#endTitleButton").addEventListener("click",returnToTitle);$("#homeLink").addEventListener("click",(event)=>{event.preventDefault();returnToTitle();});
 ui.missileButton.addEventListener("click",launchMissile);
 ui.tacticButtons.forEach((button)=>button.addEventListener("click",()=>activateTactic(button.dataset.tactic)));

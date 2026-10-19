@@ -91,6 +91,14 @@
             </div>
           </div>
         </div>
+        <aside class="tutorial-panel hidden" id="tutorialPanel" aria-live="polite">
+          <div class="tutorial-step"><span id="tutorialProgress">STEP 1 / 6</span><i><b id="tutorialProgressBar"></b></i></div>
+          <span class="chapter-number">VOIDBREAKER FLIGHT ACADEMY</span>
+          <h3 id="tutorialTitle">Flight controls</h3>
+          <p id="tutorialText">Move your ship to begin.</p>
+          <div class="tutorial-key" id="tutorialKey">WASD / ARROWS</div>
+          <button class="primary-button hidden" id="tutorialContinueButton" type="button"><span>BEGIN CADET CAMPAIGN</span><i>→</i></button>
+        </aside>
         <div class="combat-feed" id="combatFeed" aria-live="polite"></div>
 
         <section class="screen title-screen" id="titleScreen">
@@ -108,6 +116,7 @@
           </div>
           <div class="difficulty-picker" aria-label="Select flight difficulty">
             <span>FLIGHT MODE</span>
+            <button type="button" data-difficulty="tutorial">TUTORIAL</button>
             <button type="button" data-difficulty="cadet">CADET</button>
             <button class="active" type="button" data-difficulty="story">STORY</button>
             <button type="button" data-difficulty="pilot">PILOT</button>
@@ -195,7 +204,7 @@
               <div><kbd>4</kbd><span>EMP strike: purges hostile fire, damages electronics and shields, and disables weapons</span></div>
               <div><kbd>P</kbd><span>Tactical pause; target and reroute before resuming</span></div>
             </div>
-            <p>Continuous fire builds heat, spreads cannon shots, and eventually jams the weapon until you release the trigger and cool down. Cadet assists aim. Pilot adds Wraith Ace hunters. Ace adds heavy gun batteries.</p>
+            <p>Choose Tutorial for a guided six-step flight lesson. Continuous fire builds heat and eventually jams the weapon until you release and cool down. Cadet assists aim. Pilot adds Wraith Ace hunters. Ace adds heavy gun batteries.</p>
             <button class="secondary-button" id="gotItButton">READY FOR LAUNCH</button>
           </div>
         </section>
@@ -221,7 +230,7 @@
       </section>
 
       <footer class="footerbar">
-        <span>BUILD 9.6 // EMP STRIKE</span>
+        <span>BUILD 10.0 // FLIGHT ACADEMY</span>
         <div><span>FLY <kbd>WASD</kbd></span><span>FIRE <kbd>SPACE</kbd></span><span>MISSILE <kbd>M</kbd></span><span>POWER <kbd>1–3</kbd></span><span>PULSE <kbd>4</kbd></span><span>PAUSE <kbd>P</kbd></span></div>
         <span>© 2249 FREE SYSTEMS</span>
       </footer>
