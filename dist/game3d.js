@@ -53,9 +53,9 @@ const DIFFICULTY = {
     autoFire: false, aimAssist: false
   },
   pilot: {
-    incomingDamage: .72, enemyHealth: .9, enemyFire: 1.18, waveScale: .88, activeCap: 5,
-    repairRate: 1.2, missileReload: 3.8, missileMax: 6, missileDamage: 21, revive: .35, shield: 15, artilleryCount: 3,
-    autoFire: false, aimAssist: false
+    incomingDamage: .72, enemyHealth: .9, enemyFire: 1.12, waveScale: .9, activeCap: 6,
+    repairRate: .65, missileReload: 3.9, missileMax: 6, missileDamage: 21, revive: .25, shield: 10, artilleryCount: 3,
+    autoFire: false, aimAssist: false, pilotHunters: true
   },
   ace: {
     incomingDamage: 1, enemyHealth: 1, enemyFire: 1, waveScale: 1, activeCap: 7,
@@ -67,7 +67,7 @@ const DIFFICULTY = {
 const DIFFICULTY_COPY = {
   cadet: "Aim assistance, strong repairs, extra missiles, and fewer enemies. You still fire.",
   story: "Forgiving combat, passive repairs, and a second chance.",
-  pilot: "Balanced fleet pressure with limited recovery.",
+  pilot: "Wraith Ace hunters, denser formations, limited repairs, and a weaker rescue protocol.",
   ace: "Heavy weapon batteries, maximum waves, full enemy damage, and no rescue protocol."
 };
 
@@ -121,7 +121,7 @@ const game = {
   choices: [], bullets: [], missiles: [], enemies: [], enemyBullets: [], particles: [], effects: [], pickups: [], keys: new Set(),
   touch: false, flash: 0, shake: 0, dialogueTimer: 0, lastTime: performance.now(), moveX: 0, moveY: 0,
   difficulty: DIFFICULTY[localStorage.getItem("voidbreaker-difficulty")] ? localStorage.getItem("voidbreaker-difficulty") : "story", reviveUsed: false,
-  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0
+  forwardSpeed: 7.2, powerMode: "balanced", reactorHeat: 0, powerSwitchCooldown: 0, aceBatteryCount: 0, pilotHunterCount: 0
 };
 
 const player = {
@@ -406,7 +406,8 @@ function showBriefing(actIndex) {
   game.mode="briefing"; hideScreens(); ui.hud.classList.add("hidden"); ui.dialogue.classList.add("hidden"); ui.keyArt.classList.add("hidden"); ui.missileButton.classList.add("hidden"); setFlightInterface(false);
   const mission=CAMPAIGN[actIndex];
   ui.briefingChapter.textContent=`${actIndex===0?"PROLOGUE":mission.act} // 0${actIndex+1}`;
-  ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+(game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":""); ui.briefingQuote.textContent=mission.quote;
+  const modeWarning=game.difficulty==="ace"?" Ace warning: Dominion heavy weapon batteries are active and must be disabled or outflown.":game.difficulty==="pilot"?" Pilot warning: veteran Wraith Aces will flank, feint, and attack in coordinated hunter wings.":"";
+  ui.briefingTitle.textContent=mission.title; ui.briefingBody.textContent=mission.briefing+modeWarning; ui.briefingQuote.textContent=mission.quote;
   ui.briefing.classList.remove("hidden"); ui.connection.textContent=actIndex===2?"LAST BRICK STAR // CAPITAL BUILD DETECTED":"BRICK TACTICAL RELAY // ONLINE";
 }
 
@@ -424,7 +425,7 @@ function launchAct() {
   clearCombat();
   createFlightGrid();
   const mission=CAMPAIGN[game.act];
-  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0;
+  game.mode="playing"; game.paused=false; game.spawned=0; game.spawnTimer=1; game.waveClearedAt=0; game.aceBatteryCount=0; game.pilotHunterCount=0;
   player.x=0; player.y=-7.2; player.ship=cloneShip("Interceptor", shipScales.Interceptor);
   player.ship.rotation.z=Math.PI; player.ship.position.set(player.x,player.y,.4); attachPlayerThrusters(player.ship);
   camera.position.set(0,4.6,22);camera.fov=53;camera.updateProjectionMatrix();camera.lookAt(0,-.4,-5);
@@ -433,7 +434,7 @@ function launchAct() {
   ui.missileButton.classList.remove("hidden");
   ui.touchHint.classList.toggle("hidden",!matchMedia("(hover: none) and (pointer: coarse)").matches);
   ui.act.textContent=mission.act; ui.objective.textContent=mission.objective; ui.wave.textContent=`WAVE ${game.act+1} / ${CAMPAIGN.length}`;
-  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
+  showDialogue(...mission.opening,3900);if(game.difficulty==="cadet")showCombatFeed("CADET ASSIST // HOLD SPACE TO FIRE","gold");if(game.difficulty==="pilot")showCombatFeed("PILOT THREAT // WRAITH ACE HUNTERS ACTIVE","orange");if(game.difficulty==="ace")showCombatFeed("ACE THREAT // HEAVY WEAPON BATTERIES ONLINE","orange");updateHud();
 }
 
 function showDialogue(initials,name,text,duration=3000) {
@@ -616,6 +617,14 @@ function attachGuardAura(enemy) {
   const outer=new THREE.Mesh(new THREE.RingGeometry(3.72,3.88,12),material),inner=new THREE.Mesh(new THREE.RingGeometry(3.05,3.2,12),material.clone());inner.material.opacity=.1;group.add(outer,inner);group.position.set(enemy.x,enemy.y,.08);group.renderOrder=2;combatLayer.add(group);enemy.guardAura=group;
 }
 
+function promotePilotHunter(enemy) {
+  enemy.kind="Wraith Ace";enemy.role="HUNTER";enemy.hunter=true;enemy.attack="hunter";enemy.speed*=1.18;enemy.fire=1.34;enemy.hp=Math.ceil(enemy.hp*1.75);enemy.maxHp=enemy.hp;enemy.worth=320;enemy.radius=.78;
+  const group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:0xffa14d,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.88,1.01,8),material);group.add(ring);
+  for(const side of[-1,1]){const chevron=new THREE.Mesh(new THREE.BoxGeometry(.36,.08,.04),material.clone());chevron.position.set(side*1.18,.45,.02);chevron.rotation.z=side*.58;group.add(chevron);}
+  group.position.set(enemy.x,enemy.y,.12);group.renderOrder=8;combatLayer.add(group);enemy.hunterMark=group;
+}
+
 function createWeaponBatteryShip() {
   const group=new THREE.Group(),studs=new Map(),dark=0x17171b,armor=0x3c4147,accent=0xa42b27,warning=0xe8792d;
   addBrick(group,studs,{w:3.3,l:4.6,h:.72,color:dark,studs:[4,6]});
@@ -711,11 +720,13 @@ function spawnWave(dt) {
   else{
     let type="wraith";
     const batteryLimit=Math.ceil(targetCount/5),batteryDue=difficultySettings().weaponBatteries&&game.aceBatteryCount<batteryLimit&&game.spawned>=(game.aceBatteryCount+1)*2;
+    const hunterLimit=Math.ceil(targetCount/4),hunterDue=difficultySettings().pilotHunters&&game.pilotHunterCount<hunterLimit&&game.spawned>=(game.pilotHunterCount+1)*3-1;
     if(batteryDue){type="battery";game.aceBatteryCount+=1;}
+    else if(hunterDue){type="wraith";game.pilotHunterCount+=1;}
     else if(game.act===0&&game.spawned===0)type="bulwark";
     else if(game.act===0){const roll=Math.random();type=roll<.55?"wraith":roll<.80?"lancer":"bulwark";}
     else{const roll=Math.random();type=roll<.34?"wraith":roll<.68?"lancer":"bulwark";}
-    const primary=spawnEnemy(type);game.spawned+=1;
+    const primary=spawnEnemy(type);if(hunterDue){promotePilotHunter(primary);if(game.pilotHunterCount===1)showCombatFeed("WRAITH ACE WING // TWIN-SHOT HUNTERS","orange");}game.spawned+=1;
     if(type==="bulwark"&&game.spawned<targetCount&&game.enemies.filter((enemy)=>!enemy.dead).length<difficultySettings().activeCap){const side=primary.x>0?-1:1,escort=spawnEnemy("lancer",THREE.MathUtils.clamp(primary.x+side*2.35,-7.1,7.1),12.1);escort.formationLeader=primary;escort.formationOffsetX=side*2.35;escort.formationOffsetY=.62;game.spawned+=1;showCombatFeed("BULWARK FORMATION // FRIGATE GUARDED","orange");}
     game.spawnTimer=(type==="bulwark"?1.15:type==="battery"?1.3:game.act===0?.82:.68)*Math.max(1,difficultySettings().enemyFire*.8);
   }
@@ -744,7 +755,7 @@ function updateEnemy(enemy,dt) {
   }else{
     if(enemy.type==="wraith"){
       enemy.y-=enemy.speed*moveDt*(1+Math.sin(enemy.age*2.7+enemy.phase)*.12);
-      enemy.x=enemy.baseX+Math.sin(enemy.age*3.1+enemy.phase)*1.65+Math.sin(enemy.age*7.2)*.22;
+      const hunterSweep=enemy.hunter?2.18:1.65,hunterFeint=enemy.hunter?.48:.22;enemy.x=enemy.baseX+Math.sin(enemy.age*(enemy.hunter?3.65:3.1)+enemy.phase)*hunterSweep+Math.sin(enemy.age*(enemy.hunter?8.6:7.2))*hunterFeint;
     }else if(enemy.type==="lancer"){
       enemy.y-=enemy.speed*moveDt;enemy.x=enemy.baseX+Math.sin(enemy.age*1.18+enemy.phase)*1.35;
     }else{
@@ -760,7 +771,8 @@ function updateEnemy(enemy,dt) {
   const reveal=1-Math.pow(1-Math.min(1,enemy.age/.38),3),charge=enemy.fireTimer>0&&enemy.fireTimer<.28?Math.sin((.28-enemy.fireTimer)*32)*.025:0;
   enemy.ship.scale.setScalar(enemy.scale*Math.max(.08,reveal)*(1+enemy.hitPulse+charge));
   if(enemy.guardAura){enemy.guardAura.position.set(enemy.x,enemy.y,.08);enemy.guardAura.rotation.z+=dt*.18;const pulse=1+Math.sin(enemy.age*2.4)*.018+enemy.guardPulse*.45;enemy.guardAura.scale.setScalar(pulse);enemy.guardAura.children[0].material.opacity=.16+enemy.guardPulse*.52;enemy.guardAura.children[1].material.opacity=.08+enemy.guardPulse*.28;}
-  enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;});
+  if(enemy.hunterMark){enemy.hunterMark.position.set(enemy.x,enemy.y,.12);enemy.hunterMark.rotation.z-=dt*1.6;const pulse=1+Math.sin(enemy.age*8)*.06;enemy.hunterMark.scale.setScalar(pulse);}
+  enemy.thrusters.forEach((flame,index)=>{const flicker=.82+Math.sin(enemy.age*22+index*1.8)*.12+Math.random()*.12;flame.scale.set(flicker,flicker*(1+(enemy.type==="wraith"?.5:.22)),flicker);flame.material.opacity=.56+Math.random()*.24;if(enemy.hunter)flame.material.color.setHex(0xffa14d);});
   if(enemy.muzzle){const charging=enemy.fireTimer>0&&enemy.fireTimer<.34,muzzleEnergy=enemy.muzzleFlash>0?1:charging?1-enemy.fireTimer/.34:0;enemy.muzzle.visible=muzzleEnergy>0;enemy.muzzle.material.opacity=.25+muzzleEnergy*.72;enemy.muzzle.scale.setScalar(.7+muzzleEnergy*1.8);}
   if(enemy.batteryTurret){const dx=player.x-enemy.x,dy=player.y-enemy.y;enemy.batteryTurret.rotation.z=Math.atan2(dx,-dy)-enemy.ship.rotation.z;enemy.batteryFlash=Math.max(0,enemy.batteryFlash-dt);enemy.batteryMuzzles.forEach((muzzle,index)=>{muzzle.visible=enemy.batteryFlash>0;muzzle.scale.setScalar(1+enemy.batteryFlash*5+index*.08);});}
   if(enemy.aimLine){
@@ -783,6 +795,8 @@ function fireAtPlayer(enemy) {
   const dx=player.x-enemy.x,dy=player.y-enemy.y,base=Math.atan2(dy,dx);enemy.muzzleFlash=.16;enemy.recoil=.12;
   if(enemy.attack==="spread"){
     for(const offset of[-.22,0,.22]){const angle=base+offset;spawnEnemyBullet(enemy.x,enemy.y-enemy.radius*.42,Math.cos(angle)*5.4,Math.sin(angle)*5.4,.13,0xff395b,4.5);}
+  }else if(enemy.attack==="hunter"){
+    for(const offset of[-.07,.07]){const angle=base+offset;spawnEnemyBullet(enemy.x+Math.sign(offset)*.22,enemy.y-.38,Math.cos(angle)*7.1,Math.sin(angle)*7.1,.11,0xffa14d,5.5);}
   }else if(enemy.attack==="artillery"){
     enemy.volley=(enemy.volley||0)+1;
     const offsets=difficultySettings().artilleryCount===3?[-.24,0,.24]:[-.36,-.18,0,.18,.36];
@@ -814,7 +828,7 @@ function createPickup(x,y) {
 function removeProjectile(item){if(item.mesh)combatLayer.remove(item.mesh);item.life=0;}
 
 function removeEnemyVisuals(enemy) {
-  combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));
+  combatLayer.remove(enemy.ship);if(enemy.aimLine)combatLayer.remove(enemy.aimLine);if(enemy.guardAura)combatLayer.remove(enemy.guardAura);if(enemy.hunterMark)combatLayer.remove(enemy.hunterMark);if(enemy.shieldMesh)combatLayer.remove(enemy.shieldMesh);if(enemy.turrets)enemy.turrets.forEach((turret)=>combatLayer.remove(turret.group));
 }
 
 function breachEnemy(enemy,damage) {
@@ -919,14 +933,15 @@ function update(dt) {
 }
 
 function updateThreatScanner() {
-  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,lancer:0,battery:0,bulwark:0,warden:0,boss:0};
-  active.forEach((enemy)=>{if(enemy.type in counts)counts[enemy.type]+=1;});
+  const active=game.enemies.filter((enemy)=>!enemy.dead),counts={wraith:0,hunter:0,lancer:0,battery:0,bulwark:0,warden:0,boss:0};
+  active.forEach((enemy)=>{if(enemy.hunter)counts.hunter+=1;else if(enemy.type in counts)counts[enemy.type]+=1;});
   if(!active.length){ui.threatSummary.textContent=game.mode==="playing"?"NEXT FORMATION INBOUND":"SECTOR CLEAR";ui.counterHint.textContent=game.mode==="playing"?"HOLD FIRE // RECHARGE MISSILES":"SCANNING FOR BRICK SIGNATURES";return;}
-  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.battery)contacts.push(`GUN${counts.battery}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
+  const contacts=[];if(counts.wraith)contacts.push(`W${counts.wraith}`);if(counts.hunter)contacts.push(`ACE${counts.hunter}`);if(counts.lancer)contacts.push(`L${counts.lancer}`);if(counts.battery)contacts.push(`GUN${counts.battery}`);if(counts.bulwark)contacts.push(`B${counts.bulwark}`);if(counts.warden)contacts.push(`D${counts.warden}`);if(counts.boss)contacts.push("WORLD-SHIP");
   ui.threatSummary.textContent=`${active.length} CONTACT${active.length===1?"":"S"} // ${contacts.join(" ")}`;
   const boss=active.find((enemy)=>enemy.type==="boss");
   if(boss)ui.counterHint.textContent=boss.shieldHp>0?"MISSILES BREAK AEGIS // EMP STOPS VOLLEYS":"CORE EXPOSED // ROUTE POWER TO WEAPONS";
   else if(counts.battery)ui.counterHint.textContent="EMP GUN BATTERIES // MISSILE THE PLATFORM";
+  else if(counts.hunter)ui.counterHint.textContent="WRAITH ACES FLANK // CANNON THROUGH THE FEINT";
   else if(counts.bulwark)ui.counterHint.textContent="MISSILES ON BULWARK // ESCORTS ARE GUARDED";
   else if(counts.lancer)ui.counterHint.textContent="LANCER SPREAD // ENGINES TO EVADE";
   else ui.counterHint.textContent="CANNONS ON FIGHTERS // CYCLE TARGETS";
