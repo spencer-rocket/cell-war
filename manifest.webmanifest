@@ -1,0 +1,14 @@
+{
+  "name": "Cell Wars V2",
+  "short_name": "Cell Wars",
+  "description": "A 3D single-player evolution sandbox.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#07191d",
+  "background_color": "#07191d",
+  "icons": [
+    {"src": "avenger-fort-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "avenger-fort-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
